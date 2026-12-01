@@ -413,7 +413,8 @@ class UserRegisterAPITest(CaptchaTest):
             "real_name": "realname",
             "student_id": "202400000",
             "collegeId": 1,
-            "departmentId": 1
+            "departmentId": 1,
+            "privacy_agreed": True
         }
 
     def test_website_config_limit(self):
@@ -424,6 +425,16 @@ class UserRegisterAPITest(CaptchaTest):
     def test_register_with_correct_info(self):
         response = self.client.post(self.register_url, data=self.data)
         self.assertDictEqual(response.data, {"error": None, "data": "Succeeded"})
+
+    def test_register_without_privacy_agreement(self):
+        expected = {"error": "error", "data": "Privacy policy agreement is required"}
+        self.data["privacy_agreed"] = False
+        response = self.client.post(self.register_url, data=self.data)
+        self.assertDictEqual(response.data, expected)
+        del self.data["privacy_agreed"]
+        response = self.client.post(self.register_url, data=self.data)
+        self.assertDictEqual(response.data, expected)
+        self.assertFalse(User.objects.filter(username=self.username).exists())
 
     def test_username_already_exists(self):
         self.test_register_with_correct_info()

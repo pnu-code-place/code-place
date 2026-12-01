@@ -403,7 +403,20 @@ export function buildProblemCodeKey(problemID, contestID = null) {
   return `${STORAGE_KEY.PROBLEM_CODE}_NaN_${problemID}`
 }
 
-export const GOOGLE_ANALYTICS_ID = "UA-111499601-1"
+export const PRIVACY_POLICY_URL =
+  "https://acei2027.notion.site/429da425d9f78063a69fce75012a4f50"
+
+// GA4 환경별 측정 ID
+export const GA4_MEASUREMENT_IDS = {
+  "code.pusan.ac.kr": "G-BSSCZZ7Y0R",
+  "k3s.code-place-dev.kr": "G-2VTN33XWBX",
+}
+
+// dev는 GA4를 debug 모드로 킨다.
+export const GA4_DEBUG_HOSTNAMES = ["k3s.code-place-dev.kr"]
+
+// 주소에 토큰이 있어 GA4로 보내지 않는 경로
+export const GA4_EXCLUDED_PATH_PREFIXES = ["/reset-password/"]
 
 export const MONTH = {
   JAN: {
