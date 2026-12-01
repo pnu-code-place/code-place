@@ -156,6 +156,18 @@
       </FormItem>
     </Form>
     <div class="footer-modal">
+      <div class="privacy-agree">
+        <Checkbox v-model="privacyAgreed" />
+        <span class="privacy-text">
+          <a
+            :href="privacyPolicyUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="privacy-link"
+            >개인정보 처리방침</a
+          >에 동의합니다. (필수)
+        </span>
+      </div>
       <Button
         type="primary"
         @click="handleRegister"
@@ -179,6 +191,7 @@ import { mapGetters, mapActions } from "vuex"
 import api from "@oj/api"
 import { FormMixin } from "@oj/components/mixins"
 import CustomDropDown from "../../components/dropdown/CustomDropdown.vue"
+import { PRIVACY_POLICY_URL } from "@/utils/constants"
 
 export default {
   name: "OjRegisterPage",
@@ -232,6 +245,8 @@ export default {
 
     return {
       pusanDomain: "@pusan.ac.kr",
+      privacyPolicyUrl: PRIVACY_POLICY_URL,
+      privacyAgreed: false,
       btnRegisterLoading: false,
       passwordFieldType: "password",
       nicknameVerifyCompletedState: false,
@@ -333,6 +348,10 @@ export default {
     handleRegister() {
       if (!this.emailAuthCodeVerifyCompletedState) {
         this.$error("웹메일 인증이 완료되지 않았습니다.")
+        return
+      }
+      if (!this.privacyAgreed) {
+        this.$error("개인정보 수집·이용에 동의해 주세요.")
         return
       }
       this.validateForm("formRegister").then((valid) => {
@@ -479,6 +498,20 @@ button:disabled {
   animation-duration: 0.5s;
   animation-timing-function: ease-in-out;
   width: 78px;
+}
+
+.privacy-agree {
+  display: flex;
+  align-items: center;
+  margin-bottom: 9px;
+  padding: 3px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.privacy-link {
+  color: var(--point-color);
+  text-decoration: underline;
 }
 
 .redirectLogin {

@@ -1,7 +1,10 @@
 <script>
+import { PRIVACY_POLICY_URL } from "@/utils/constants"
+
 export default {
   data() {
     return {
+      privacy_policy_url: PRIVACY_POLICY_URL,
       version: process.env.VERSION,
       github_icon: require("@/assets/github.png"),
       github_url:
@@ -51,6 +54,11 @@ export default {
               href="https://acei2026.notion.site/user-5fbb992225554a69a4a68b87b63356bc"
             >
               {{ $t("m.UserGuide") }}
+            </a>
+          </p>
+          <p>
+            <a :href="this.privacy_policy_url">
+              {{ $t("m.PrivacyPolicy") }}
             </a>
           </p>
           <p>
