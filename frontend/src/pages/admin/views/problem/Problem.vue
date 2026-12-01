@@ -14,7 +14,7 @@
             <el-input
               class="id_input"
               :value="problem._id"
-              :placeholder="$t('m.Display_ID_Auto')"
+              :placeholder="displayIdPlaceholder"
               disabled
             />
           </div>
@@ -626,6 +626,10 @@ import { FIELD_MAP } from "../../../../utils/constants"
 export default {
   name: "AdminProblemPage",
   computed: {
+    displayIdPlaceholder() {
+      if (this.nextDisplayId == null) return this.$t("m.Display_ID_Auto")
+      return this.$t("m.Display_ID_Next", { id: this.nextDisplayId })
+    },
     FIELD_MAP() {
       return FIELD_MAP
     },
@@ -667,6 +671,7 @@ export default {
       spjMode: "",
       disableRuleType: false,
       routeName: "",
+      nextDisplayId: null,
       error: {
         tags: "",
         spj: "",
@@ -684,6 +689,12 @@ export default {
       this.mode = "edit"
     } else {
       this.mode = "add"
+      api
+        .getNextProblemDisplayId()
+        .then((res) => {
+          this.nextDisplayId = res.data.data
+        })
+        .catch(() => {})
     }
     api.getLanguages().then((res) => {
       this.problem = this.reProblem = {

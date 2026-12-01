@@ -523,6 +523,14 @@ class ProblemAdminAPITest(APITestCase):
         self.assertIsInstance(first["_id"], int)
         self.assertEqual(second["_id"], first["_id"] + 1)
 
+    def test_next_display_id_previews_without_consuming(self):
+        url = self.reverse("problem_next_display_id_api")
+        expected = self.client.get(url).data["data"]
+        self.assertEqual(self.client.get(url).data["data"], expected)
+        created = self.test_create_problem().data["data"]
+        self.assertEqual(created["_id"], expected)
+        self.assertEqual(self.client.get(url).data["data"], expected + 1)
+
     def test_spj(self):
         data = copy.deepcopy(self.data)
         data["spj"] = True

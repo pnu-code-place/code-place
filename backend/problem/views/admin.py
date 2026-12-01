@@ -213,6 +213,13 @@ class ProblemBase(APIView):
         data["languages"] = list(data["languages"])
 
 
+class ProblemNextDisplayIdAPI(APIView):
+
+    @problem_permission_required
+    def get(self, request):
+        return self.success(Problem.peek_next_display_id())
+
+
 class ProblemAPI(ProblemBase):
 
     @problem_permission_required

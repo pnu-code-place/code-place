@@ -277,6 +277,9 @@ export default {
       data,
     })
   },
+  getNextProblemDisplayId() {
+    return ajax("admin/problem/next_display_id", "get")
+  },
   createProblem(data) {
     return ajax("admin/problem", "post", {
       data,
