@@ -698,7 +698,6 @@ export default {
     }
     api.getLanguages().then((res) => {
       this.problem = this.reProblem = {
-        _id: "",
         title: "",
         description: "",
         input_description: "",

@@ -22,7 +22,6 @@ class UserProfileActivityAPITest(APITestCase):
             login=False,
         )
         problem_data = copy.deepcopy(DEFAULT_PROBLEM_DATA)
-        problem_data["_id"] = "ACTIVITY-1"
         self.problem = ProblemCreateTestBase.add_problem(problem_data, self.user)
         self.url = self.reverse("user_profile_activity_api")
         self.current_timezone = timezone.get_current_timezone()
@@ -31,9 +30,8 @@ class UserProfileActivityAPITest(APITestCase):
             self.current_timezone,
         )
 
-    def create_problem(self, problem_id, contest=None):
+    def create_problem(self, contest=None):
         problem_data = copy.deepcopy(DEFAULT_PROBLEM_DATA)
-        problem_data["_id"] = problem_id
         problem_data["contest"] = contest
         return ProblemCreateTestBase.add_problem(problem_data, self.user)
 
@@ -70,9 +68,9 @@ class UserProfileActivityAPITest(APITestCase):
             self.current_timezone,
         )
 
-        problem_a = self.create_problem("ACTIVITY-2")
-        problem_b = self.create_problem("ACTIVITY-3")
-        problem_c = self.create_problem("ACTIVITY-4")
+        problem_a = self.create_problem()
+        problem_b = self.create_problem()
+        problem_c = self.create_problem()
 
         self.create_submission(self.user, JudgeStatus.ACCEPTED, yesterday_at_noon, problem=problem_a)
         self.create_submission(self.user, JudgeStatus.ACCEPTED, yesterday_at_noon + datetime.timedelta(minutes=5), problem=problem_b)
@@ -120,7 +118,7 @@ class UserProfileActivityAPITest(APITestCase):
         two_days_ago = today - datetime.timedelta(days=2)
         yesterday = today - datetime.timedelta(days=1)
 
-        boundary_problems = [self.create_problem(f"ACTIVITY-{index}") for index in range(2, 6)]
+        boundary_problems = [self.create_problem() for _ in range(2, 6)]
 
         # 05:59 belongs to the previous activity day; 06:00 starts the new one.
         self.create_submission(
@@ -166,7 +164,7 @@ class UserProfileActivityAPITest(APITestCase):
 
     def test_excludes_contest_submissions_from_activity_count(self):
         contest = self.create_contest()
-        contest_problem = self.create_problem("A", contest=contest)
+        contest_problem = self.create_problem(contest=contest)
         today = self.now.date()
         yesterday = today - datetime.timedelta(days=1)
         yesterday_at_noon = timezone.make_aware(
@@ -187,7 +185,7 @@ class UserProfileActivityAPITest(APITestCase):
 
     def test_contest_only_submission_does_not_count_toward_activity(self):
         contest = self.create_contest()
-        contest_problem = self.create_problem("A", contest=contest)
+        contest_problem = self.create_problem(contest=contest)
         yesterday = self.now.date() - datetime.timedelta(days=1)
         yesterday_at_noon = timezone.make_aware(
             datetime.datetime.combine(yesterday, datetime.time(hour=12)),
@@ -248,7 +246,6 @@ class ProfileProblemAPITest(APITestCase):
         self.create_school_fixtures(college_id=1, college_name="Test", department_id=1, department_name="Test")
         self.user = self.create_user(email="problem@test.com", username="problem", password="test1234!")
         problem_data = copy.deepcopy(DEFAULT_PROBLEM_DATA)
-        problem_data["_id"] = "PROFILE-PROBLEM-1"
         self.problem = ProblemCreateTestBase.add_problem(problem_data, self.user)
         self.url = self.reverse("profile_problem_api")
 
@@ -381,27 +378,3 @@ class UserProfileDashboardAPITest(APITestCase):
 
         self.assertEqual(response.status_code, 404)
         self.assertFailed(response, "user does not exist")
-
-
-class ProfileProblemDisplayIDRefreshAPITest(APITestCase):
-    def setUp(self):
-        self.create_school_fixtures(1, "Test", 1, "Test")
-        admin = self.create_admin(login=False)
-        self.user = self.create_user(email="fresh@test.com", username="fresh", password="test1234!")
-        self.hidden = ProblemCreateTestBase.create_problem_with_custom_field(admin, visible=False)
-        self.visible = ProblemCreateTestBase.create_problem_with_custom_field(admin)
-
-    def test_refresh_maps_each_problem_by_primary_key(self):
-        profile = self.user.userprofile
-        profile.acm_problems_status = {"problems": {
-            str(self.visible.id): {"status": JudgeStatus.ACCEPTED, "_id": "stale"},
-            str(self.hidden.id): {"status": JudgeStatus.ACCEPTED, "_id": "stale"},
-        }}
-        profile.save(update_fields=["acm_problems_status"])
-
-        self.assertSuccess(self.client.get(self.reverse("display_id_fresh")))
-
-        profile.refresh_from_db()
-        problems = profile.acm_problems_status["problems"]
-        self.assertEqual(problems[str(self.visible.id)]["_id"], self.visible._id)
-        self.assertEqual(problems[str(self.hidden.id)]["_id"], self.hidden._id)
