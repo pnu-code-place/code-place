@@ -164,7 +164,7 @@
             target="_blank"
             rel="noopener noreferrer"
             class="privacy-link"
-            >개인정보 처리방침</a
+            >개인정보 수집·이용</a
           >에 동의합니다. (필수)
         </span>
       </div>
