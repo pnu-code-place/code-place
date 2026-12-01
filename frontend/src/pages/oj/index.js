@@ -6,8 +6,6 @@ import router from "./router"
 import store from "@/store"
 import i18n from "@/i18n"
 import VueClipboard from "vue-clipboard2"
-import VueAnalytics from "vue-analytics"
-import { GOOGLE_ANALYTICS_ID } from "@/utils/constants"
 
 import iView from "iview"
 import "iview/dist/styles/iview.css"
@@ -24,6 +22,7 @@ import filters from "@/utils/filters.js"
 import ECharts from "vue-echarts"
 import "@/utils/echarts"
 import { initSentry } from "@/utils/sentry"
+import { initAnalytics } from "@/utils/analytics"
 
 const legacyPanelTag = "Panel"
 
@@ -40,10 +39,6 @@ Vue.use(iView, {
 Vue.use(VueClipboard)
 Vue.use(highlight)
 Vue.use(katex)
-Vue.use(VueAnalytics, {
-  id: GOOGLE_ANALYTICS_ID,
-  router,
-})
 
 Vue.component("ECharts", ECharts)
 Vue.component(VerticalMenu.name, VerticalMenu)
@@ -59,6 +54,7 @@ Vue.prototype.$info = (s) => Vue.prototype.$Message.info(s)
 Vue.prototype.$success = (s) => Vue.prototype.$Message.success(s)
 
 initSentry(Vue)
+initAnalytics()
 
 const app = new Vue(Vue.util.extend({ router, store, i18n }, App))
 
