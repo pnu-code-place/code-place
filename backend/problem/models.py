@@ -81,6 +81,9 @@ class Problem(models.Model):
     # display ID
     _id = models.TextField(db_index=True)
     legacy_id = models.TextField(null=True)
+    origin_problem = models.ForeignKey(
+        "self", null=True, blank=True, db_constraint=False, on_delete=models.DO_NOTHING, related_name="+"
+    )
     contest = models.ForeignKey(Contest, null=True, on_delete=models.CASCADE)
     # for contest problem
     is_public = models.BooleanField(default=False)
