@@ -415,6 +415,9 @@ export const GA4_MEASUREMENT_IDS = {
 // dev는 GA4를 debug 모드로 킨다.
 export const GA4_DEBUG_HOSTNAMES = ["k3s.code-place-dev.kr"]
 
+// 주소에 토큰이 있어 GA4로 보내지 않는 경로
+export const GA4_EXCLUDED_PATH_PREFIXES = ["/reset-password/"]
+
 export const MONTH = {
   JAN: {
     name: i18n.t("m.JAN"),

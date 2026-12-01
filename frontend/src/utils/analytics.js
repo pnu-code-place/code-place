@@ -1,4 +1,12 @@
-import { GA4_MEASUREMENT_IDS, GA4_DEBUG_HOSTNAMES } from "@/utils/constants"
+import {
+  GA4_MEASUREMENT_IDS,
+  GA4_DEBUG_HOSTNAMES,
+  GA4_EXCLUDED_PATH_PREFIXES,
+} from "@/utils/constants"
+
+function hasExcludedPath(url) {
+  return GA4_EXCLUDED_PATH_PREFIXES.some((prefix) => url.includes(prefix))
+}
 
 let measurementId = null
 
@@ -13,7 +21,7 @@ export function initAnalytics() {
   }
 
   const id = GA4_MEASUREMENT_IDS[window.location.hostname]
-  if (!id) {
+  if (!id || hasExcludedPath(window.location.pathname)) {
     return
   }
   measurementId = id
@@ -23,7 +31,12 @@ export function initAnalytics() {
   gtag("js", new Date())
   // dev는 DebugView 확인
   const isDebug = GA4_DEBUG_HOSTNAMES.includes(window.location.hostname)
-  gtag("config", measurementId, isDebug ? { debug_mode: true } : {})
+  const config = isDebug ? { debug_mode: true } : {}
+  // 직전 페이지 주소에 토큰이 있으면 referrer에서 제거
+  if (hasExcludedPath(document.referrer)) {
+    config.page_referrer = window.location.origin
+  }
+  gtag("config", measurementId, config)
 
   const script = document.createElement("script")
   script.async = true
