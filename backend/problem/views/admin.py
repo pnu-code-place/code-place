@@ -16,6 +16,7 @@ from wsgiref.util import FileWrapper
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
+from django.db.models.functions import Coalesce
 from django.http import StreamingHttpResponse, FileResponse
 from django.shortcuts import get_object_or_404
 from django.utils import translation
@@ -513,10 +514,18 @@ class ImportContestProblemAPI(APIView):
         source_problems = Problem.objects.filter(contest=from_contest).order_by('create_time')
 
         with transaction.atomic():
+            imported_lineages = set(
+                Problem.objects.filter(contest=to_contest)
+                .annotate(lineage=Coalesce("origin_problem_id", "id"))
+                .values_list("lineage", flat=True)
+            )
             for problem in source_problems:
-                # 이미 존재하는 문제는 건너띔 - _id로 판단
+                lineage_id = problem.lineage_id
+                if lineage_id in imported_lineages:
+                    continue
                 if Problem.objects.filter(contest=to_contest, _id=problem._id).exists():
                     continue
+                imported_lineages.add(lineage_id)
 
                 tags = problem.tags.all()
 
@@ -531,9 +540,8 @@ class ImportContestProblemAPI(APIView):
 
                 # PK를 None으로 설정하여 새 객체로 저장
                 problem.pk = None
-
+                problem.origin_problem_id = lineage_id
                 problem.contest = to_contest
-                problem.is_public = False
                 problem.visible = True
                 if new_test_case_id:
                     problem.test_case_id = new_test_case_id
@@ -591,13 +599,15 @@ class MakeContestProblemPublicAPIView(APIView):
         except Problem.DoesNotExist:
             return self.error("Problem does not exist")
 
-        if not problem.contest or problem.is_public:
+        if not problem.contest:
             return self.error("Already be a public problem")
-        problem.is_public = True
-        problem.save()
-        # https://docs.djangoproject.com/en/1.11/topics/db/queries/#copying-model-instances
+        lineage_id = problem.lineage_id
+        published = Problem.lineage(lineage_id).filter(contest__isnull=True).first()
+        if published:
+            return self.error(f"이미 일반 문제 {published._id}번으로 올라가 있습니다.")
         tags = problem.tags.all()
         problem.pk = None
+        problem.origin_problem_id = lineage_id
         problem.contest = None
         problem._id = display_id
         problem.visible = False
@@ -621,13 +631,16 @@ class AddContestProblemAPI(APIView):
 
         if contest.status == ContestStatus.CONTEST_ENDED:
             return self.error("Contest has ended")
+        lineage_id = problem.lineage_id
+        if Problem.lineage(lineage_id).filter(contest=contest).exists():
+            return self.error("이미 대회에 추가된 문제입니다.")
         if Problem.objects.filter(contest=contest, _id=data["display_id"]).exists():
             return self.error("Duplicate display id in this contest")
 
         tags = problem.tags.all()
         problem.pk = None
+        problem.origin_problem_id = lineage_id
         problem.contest = contest
-        problem.is_public = True
         problem.visible = True
         problem._id = request.data["display_id"]
         problem.submission_number = problem.accepted_number = 0

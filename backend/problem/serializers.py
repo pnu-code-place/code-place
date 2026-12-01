@@ -139,7 +139,7 @@ class ProblemSerializer(BaseProblemSerializer):
 
     class Meta:
         model = Problem
-        exclude = ("test_case_score", "test_case_id", "visible", "is_public", "spj_code", "spj_version",
+        exclude = ("test_case_score", "test_case_id", "visible", "spj_code", "spj_version",
                    "spj_compile_ok")
 
     def get_is_new(self, obj):
@@ -171,7 +171,7 @@ class ProblemSafeSerializer(BaseProblemSerializer):
 
     class Meta:
         model = Problem
-        exclude = ("test_case_score", "test_case_id", "visible", "is_public", "spj_code", "spj_version",
+        exclude = ("test_case_score", "test_case_id", "visible", "spj_code", "spj_version",
                    "spj_compile_ok", "difficulty", "submission_number", "accepted_number", "statistic_info")
 
     def get_mine_submission_state(self, obj):

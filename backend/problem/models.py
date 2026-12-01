@@ -1,4 +1,5 @@
 from django.db import models
+from django.db.models import Q
 from utils.models import JSONField
 from account.models import ProblemPermission, User
 from contest.models import Contest
@@ -85,8 +86,6 @@ class Problem(models.Model):
         "self", null=True, blank=True, db_constraint=False, on_delete=models.DO_NOTHING, related_name="+"
     )
     contest = models.ForeignKey(Contest, null=True, on_delete=models.CASCADE)
-    # for contest problem
-    is_public = models.BooleanField(default=False)
     title = models.TextField()
     # HTML
     description = RichTextField()
@@ -148,6 +147,14 @@ class Problem(models.Model):
         db_table = "problem"
         unique_together = (("_id", "contest"),)
         ordering = ("create_time",)
+
+    @property
+    def lineage_id(self):
+        return self.origin_problem_id or self.id
+
+    @classmethod
+    def lineage(cls, lineage_id):
+        return cls.objects.filter(Q(id=lineage_id) | Q(origin_problem_id=lineage_id))
 
     @classmethod
     def practice_problems_for(cls, user):
