@@ -617,6 +617,7 @@ export const m = {
   AddressPNUCSEP:
     "부산광역시 금정구 부산대학로63번길 2 (장전동) 부산대학교 AI융합교육원",
   UserGuide: "사용자 가이드",
+  PrivacyPolicy: "개인정보 처리방침",
   ReportBugAndInconvenience: "버그 및 불편사항 제보",
   Developer: "개발진",
 

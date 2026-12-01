@@ -241,6 +241,8 @@ class UserRegisterAPI(APIView):
             return self.error("Register function has been disabled by admin")
 
         data = request.data
+        if data.get("privacy_agreed") is not True:
+            return self.error("Privacy policy agreement is required")
         data["username"] = data["username"].lower()
         data["email"] = data["email"].lower()
 

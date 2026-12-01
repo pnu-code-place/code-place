@@ -9,8 +9,6 @@ import "element-ui/lib/theme-chalk/index.css"
 
 import filters from "@/utils/filters"
 import router from "./router"
-import { GOOGLE_ANALYTICS_ID } from "@/utils/constants"
-import VueAnalytics from "vue-analytics"
 import katex from "@/plugins/katex"
 import highlight from "@/plugins/highlight"
 
@@ -26,6 +24,7 @@ import "./style.less"
 import ECharts from "vue-echarts"
 import "@/utils/echarts"
 import { initSentry } from "@/utils/sentry"
+import { initAnalytics } from "@/utils/analytics"
 
 const legacyPanelTag = "Panel"
 const legacySaveTag = "Save"
@@ -36,10 +35,6 @@ Object.keys(filters).forEach((key) => {
   Vue.filter(key, filters[key])
 })
 
-Vue.use(VueAnalytics, {
-  id: GOOGLE_ANALYTICS_ID,
-  router,
-})
 Vue.use(iView)
 Vue.use(katex)
 Vue.use(highlight)
@@ -70,5 +65,6 @@ Vue.prototype.$success = (msg) => {
 }
 
 initSentry(Vue)
+initAnalytics()
 
 new Vue(Vue.util.extend({ router, store, i18n }, App)).$mount("#app")
