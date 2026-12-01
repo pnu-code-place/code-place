@@ -81,6 +81,16 @@ def link_copies(apps, schema_editor):
         Problem.objects.filter(id__in=members).update(origin_problem_id=root)
 
 
+def rewrite_title_prefix(title, old_id, new_id, max_length):
+    old_prefix = f"[{old_id}]"
+    if not title.startswith(old_prefix):
+        return None
+    new_title = f"[{new_id}]" + title[len(old_prefix):]
+    if len(new_title) > max_length:
+        return None
+    return new_title
+
+
 def apply_display_ids(apps, new_ids, to_status_value):
     Problem = apps.get_model("problem", "Problem")
     UserProfile = apps.get_model("account", "UserProfile")
@@ -113,11 +123,16 @@ def apply_display_ids(apps, new_ids, to_status_value):
             changed_profiles.append(profile)
     UserProfile.objects.bulk_update(changed_profiles, list(STATUS_FIELDS), batch_size=BATCH_SIZE)
 
+    title_max_length = Post._meta.get_field("title").max_length
     changed_posts = []
     for post in Post.objects.filter(problem_id__isnull=False).only("id", "title", "problem_id").iterator():
-        old_prefix = f"[{old_ids.get(post.problem_id)}]"
-        if post.problem_id in new_ids and post.title.startswith(old_prefix):
-            post.title = f"[{new_ids[post.problem_id]}]" + post.title[len(old_prefix):]
+        if post.problem_id not in new_ids:
+            continue
+        new_title = rewrite_title_prefix(
+            post.title, old_ids.get(post.problem_id), new_ids[post.problem_id], title_max_length
+        )
+        if new_title is not None:
+            post.title = new_title
             changed_posts.append(post)
     Post.objects.bulk_update(changed_posts, ["title"], batch_size=BATCH_SIZE)
 

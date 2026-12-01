@@ -139,7 +139,7 @@ class ProblemSerializer(BaseProblemSerializer):
     class Meta:
         model = Problem
         exclude = ("test_case_score", "test_case_id", "visible", "spj_code", "spj_version",
-                   "spj_compile_ok")
+                   "spj_compile_ok", "origin_problem")
 
     def get_is_new(self, obj):
         # 생성 후 NEW_PROBLEM_DAYS(7일) 이내인 경우 신규 문제(True)로 판별
@@ -171,7 +171,8 @@ class ProblemSafeSerializer(BaseProblemSerializer):
     class Meta:
         model = Problem
         exclude = ("test_case_score", "test_case_id", "visible", "spj_code", "spj_version",
-                   "spj_compile_ok", "difficulty", "submission_number", "accepted_number", "statistic_info")
+                   "spj_compile_ok", "difficulty", "submission_number", "accepted_number", "statistic_info",
+                   "origin_problem")
 
     def get_mine_submission_state(self, obj):
         if not self.context:
@@ -298,7 +299,7 @@ class AnswerSerializer(serializers.Serializer):
 
 
 class ImportProblemSerializer(serializers.Serializer):
-    display_id = serializers.CharField(max_length=128)
+    display_id = serializers.CharField(max_length=128, required=False, allow_blank=True, allow_null=True)
     title = serializers.CharField(max_length=128)
     description = FormatValueSerializer()
     input_description = FormatValueSerializer()

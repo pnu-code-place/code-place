@@ -16,7 +16,6 @@ from wsgiref.util import FileWrapper
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
-from django.db.models.functions import Coalesce
 from django.http import StreamingHttpResponse, FileResponse
 from django.utils import translation
 
@@ -470,18 +469,13 @@ class ImportContestProblemAPI(APIView):
         source_problems = Problem.objects.filter(contest=from_contest).order_by('create_time')
 
         with transaction.atomic():
-            imported_lineages = set(
-                Problem.objects.filter(contest=to_contest)
-                .annotate(lineage=Coalesce("origin_problem_id", "id"))
-                .values_list("lineage", flat=True)
-            )
             for problem in source_problems:
                 lineage_id = problem.lineage_id
-                if lineage_id in imported_lineages:
+                Problem.lock_lineage(lineage_id)
+                if Problem.lineage(lineage_id).filter(contest=to_contest).exists():
                     continue
-                imported_lineages.add(lineage_id)
 
-                tags = problem.tags.all()
+                tags = list(problem.tags.all())
 
                 # 새로운 테스트케이스 디렉토리 복사
                 new_test_case_id = None
@@ -552,18 +546,20 @@ class MakeContestProblemPublicAPIView(APIView):
         if not problem.contest:
             return self.error("Already be a public problem")
         lineage_id = problem.lineage_id
-        published = Problem.lineage(lineage_id).filter(contest__isnull=True).first()
-        if published:
-            return self.error(f"이미 일반 문제 {published._id}번으로 올라가 있습니다.")
-        tags = problem.tags.all()
-        problem.pk = None
-        problem.origin_problem_id = lineage_id
-        problem.contest = None
-        problem.visible = False
-        problem.submission_number = problem.accepted_number = 0
-        problem.statistic_info = {}
-        problem.save()
-        problem.tags.set(tags)
+        with transaction.atomic():
+            Problem.lock_lineage(lineage_id)
+            published = Problem.lineage(lineage_id).filter(contest__isnull=True).first()
+            if published:
+                return self.error(f"이미 일반 문제 {published._id}번으로 올라가 있습니다.")
+            tags = list(problem.tags.all())
+            problem.pk = None
+            problem.origin_problem_id = lineage_id
+            problem.contest = None
+            problem.visible = False
+            problem.submission_number = problem.accepted_number = 0
+            problem.statistic_info = {}
+            problem.save()
+            problem.tags.set(tags)
         return self.success()
 
 
@@ -581,18 +577,19 @@ class AddContestProblemAPI(APIView):
         if contest.status == ContestStatus.CONTEST_ENDED:
             return self.error("Contest has ended")
         lineage_id = problem.lineage_id
-        if Problem.lineage(lineage_id).filter(contest=contest).exists():
-            return self.error("이미 대회에 추가된 문제입니다.")
-
-        tags = problem.tags.all()
-        problem.pk = None
-        problem.origin_problem_id = lineage_id
-        problem.contest = contest
-        problem.visible = True
-        problem.submission_number = problem.accepted_number = 0
-        problem.statistic_info = {}
-        problem.save()
-        problem.tags.set(tags)
+        with transaction.atomic():
+            Problem.lock_lineage(lineage_id)
+            if Problem.lineage(lineage_id).filter(contest=contest).exists():
+                return self.error("이미 대회에 추가된 문제입니다.")
+            tags = list(problem.tags.all())
+            problem.pk = None
+            problem.origin_problem_id = lineage_id
+            problem.contest = contest
+            problem.visible = True
+            problem.submission_number = problem.accepted_number = 0
+            problem.statistic_info = {}
+            problem.save()
+            problem.tags.set(tags)
         return self.success()
 
 

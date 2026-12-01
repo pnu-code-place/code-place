@@ -1,5 +1,6 @@
 import copy
 import hashlib
+import importlib
 import io
 import itertools
 import json
@@ -8,6 +9,8 @@ import re
 import shutil
 import struct
 import tempfile
+import threading
+import time
 from datetime import timedelta
 from zipfile import ZipFile
 
@@ -15,7 +18,9 @@ import requests
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.cache import cache
-from django.db import DatabaseError, IntegrityError, transaction
+from django.db import DatabaseError, IntegrityError, connection, transaction
+from django.test import Client, SimpleTestCase, TransactionTestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from utils.constants import BOJ_SOURCE, Difficulty, ProblemField
@@ -25,6 +30,7 @@ from unittest import mock
 from .models import ProblemTag, ProblemIOMode, get_default_week_info
 from .models import AIHintMode, Problem, ProblemRuleType, ProblemAIHintLog
 from .tasks import update_weekly_stats, update_bonus_problem
+from .serializers import ProblemSafeSerializer, ProblemSerializer
 from contest.models import Contest, ContestRuleType
 from contest.tests import DEFAULT_CONTEST_DATA
 from submission.models import JudgeStatus, Submission
@@ -40,10 +46,9 @@ from .views.admin import TestCaseAPI
 from .views.oj import AI_HINT_BUCKET, ProblemLLMHintAPI
 from utils.throttling import TokenBucket
 from .utils import parse_problem_template
-from account.models import ProblemPermission, User, UserScore
+from account.models import AdminType, ProblemPermission, User, UserScore
 
 DEFAULT_PROBLEM_DATA = {
-    "_id": "A-110",
     "title": "test",
     "description": "<p>test</p>",
     "input_description": "test",
@@ -459,6 +464,12 @@ class ImportProblemAPITest(APITestCase):
             ("3", "problem.json", "test_case_score[0].output_name", "testcase 폴더에 2.out 파일이 없습니다", 1),
         ])
 
+    def test_import_without_display_id(self):
+        info = self.problem_json("p1", "")
+        del info["display_id"]
+        self.assertSuccess(self.import_zip({"1": (info, {})}))
+        self.assertIsInstance(Problem.objects.get(title="title-p1")._id, int)
+
     def test_same_display_id_in_zip_gets_distinct_numbers(self):
         self.assertSuccess(self.import_zip({"1": (self.problem_json("p1", ""), {})}))
         self.assertSuccess(self.import_zip({
@@ -562,7 +573,6 @@ class ProblemAdminAPITest(APITestCase):
     def create_visible_and_hidden_problems(self):
         visible_id = self.test_create_problem().data["data"]["id"]
         data = copy.deepcopy(self.data)
-        data["_id"] = "hidden"
         data["visible"] = False
         hidden_id = self.client.post(self.url, data=data).data["data"]["id"]
         return visible_id, hidden_id
@@ -570,7 +580,6 @@ class ProblemAdminAPITest(APITestCase):
     def test_filter_by_source_and_visible(self):
         visible_id, hidden_id = self.create_visible_and_hidden_problems()
         data = copy.deepcopy(self.data)
-        data["_id"] = "boj"
         data["visible"] = False
         data["source"] = BOJ_SOURCE
         boj_id = self.client.post(self.url, data=data).data["data"]["id"]
@@ -618,7 +627,6 @@ class ProblemAdminAPITest(APITestCase):
     def test_hide_all_boj_problems(self):
         visible_id, hidden_id = self.create_visible_and_hidden_problems()
         data = copy.deepcopy(self.data)
-        data["_id"] = "boj"
         data["source"] = BOJ_SOURCE
         boj_id = self.client.post(self.url, data=data).data["data"]["id"]
         url = self.reverse("boj_problem_hide_admin_api")
@@ -668,7 +676,7 @@ class ProblemAPITest(ProblemCreateTestBase):
         self.assertSuccess(resp)
 
     def test_hidden_problem_preview_is_only_available_to_its_managers(self):
-        hidden = self.create_problem_with_custom_field(self.problem.created_by, _id="H-1", visible=False)
+        hidden = self.create_problem_with_custom_field(self.problem.created_by, visible=False)
         url = f"{self.url}?problem_id={hidden._id}"
         self.assertFailed(self.client.get(url), "Problem does not exist")
 
@@ -687,7 +695,6 @@ class ProblemAPITest(ProblemCreateTestBase):
         """정렬 옵션이 없을 때 기본적으로 최신 등록순으로 정렬되는지 검증"""
         newer_problem = self.create_problem_with_custom_field(
             self.problem.created_by,
-            _id="A-999",
             title="newer problem",
         )
         resp = self.client.get(f"{self.url}?limit=10")
@@ -700,7 +707,6 @@ class ProblemAPITest(ProblemCreateTestBase):
         """문제 번호(#) 헤더 클릭 시 id_desc(최신순), id_asc(오래된순) 정렬 검증"""
         newer_problem = self.create_problem_with_custom_field(
             self.problem.created_by,
-            _id="A-999",
             title="newer problem",
         )
         # id_desc (newest first)
@@ -741,7 +747,6 @@ class ProblemAPITest(ProblemCreateTestBase):
         self.problem.save(update_fields=["accepted_number", "submission_number"])
         more_accepted_problem = self.create_problem_with_custom_field(
             self.problem.created_by,
-            _id="A-111",
             title="accepted sort target",
             accepted_number=5,
             submission_number=8,
@@ -765,14 +770,12 @@ class ProblemAPITest(ProblemCreateTestBase):
         self.problem.save(update_fields=["accepted_number", "submission_number"])
         higher_rate_problem = self.create_problem_with_custom_field(
             self.problem.created_by,
-            _id="A-112",
             title="rate sort target",
             accepted_number=3,
             submission_number=4,
         )
         lower_rate_problem = self.create_problem_with_custom_field(
             self.problem.created_by,
-            _id="A-113",
             title="lower rate sort target",
             accepted_number=1,
             submission_number=10,
@@ -796,13 +799,11 @@ class ProblemAPITest(ProblemCreateTestBase):
         self.problem.save(update_fields=["difficulty"])
         low_problem = self.create_problem_with_custom_field(
             self.problem.created_by,
-            _id="A-114",
             title="low difficulty sort target",
             difficulty=Difficulty.LOW,
         )
         very_high_problem = self.create_problem_with_custom_field(
             self.problem.created_by,
-            _id="A-115",
             title="very high difficulty sort target",
             difficulty=Difficulty.VERYHIGH,
         )
@@ -867,7 +868,7 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
         self.url = self.reverse("problem_llm_hint_api")
         self.admin = self.create_admin(login=False)
         self.problem = self.add_problem(DEFAULT_PROBLEM_DATA, self.admin)
-        self.hidden_problem = self.create_problem_with_custom_field(self.admin, _id="A-211", visible=False)
+        self.hidden_problem = self.create_problem_with_custom_field(self.admin, visible=False)
         # self.create_user(email="test@test.com", username="test", password="test1234!")
         self.user = self.create_user(email="test@test.com", username="test", password="test1234!")
         self.client.force_login(self.user)
@@ -876,7 +877,7 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
         cache.delete(self.busy_key)
         cache.delete(self.bucket_key)
         # 단계 힌트는 대회 문제에서만 받음
-        self.contest, self.stage_problem = self._make_contest("C-100")
+        self.contest, self.stage_problem = self._make_contest()
         self.stage_query = f"{self.url}?problem_id={self.stage_problem._id}&contest_id={self.contest.id}"
 
     @staticmethod
@@ -1101,7 +1102,7 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
 
     def test_stream_llm_hint_with_contest_problem(self):
         contest = Contest.objects.create(created_by=self.admin, **DEFAULT_CONTEST_DATA)
-        contest_problem = self.create_problem_with_custom_field(self.admin, _id="A-212")
+        contest_problem = self.create_problem_with_custom_field(self.admin)
         contest_problem.contest = contest
         contest_problem.save(update_fields=["contest"])
 
@@ -1115,7 +1116,7 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
     # contest_id path tests
     # ------------------------------------------------------------------
 
-    def _make_contest(self, problem_id, **contest_kwargs):
+    def _make_contest(self, **contest_kwargs):
         """Return (contest, problem) — underway, public, ai_enabled by default."""
         defaults = {
             "title": "contest test",
@@ -1132,7 +1133,7 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
         }
         defaults.update(contest_kwargs)
         contest = Contest.objects.create(created_by=self.admin, **defaults)
-        problem = self.create_problem_with_custom_field(self.admin, _id=problem_id)
+        problem = self.create_problem_with_custom_field(self.admin)
         problem.contest = contest
         problem.save(update_fields=["contest"])
         return contest, problem
@@ -1144,7 +1145,7 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
             'data: {"choices":[{"delta":{"content":"힌트"}}]}',
             "data: [DONE]",
         ])
-        contest, problem = self._make_contest("C-301")
+        contest, problem = self._make_contest()
 
         resp = self.client.get(f"{self.url}?problem_id={problem._id}&contest_id={contest.id}")
         body = self._streaming_body(resp)
@@ -1157,7 +1158,7 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
 
     def test_contest_stream_llm_hint_ai_disabled(self):
         """app-error when ai_assistant_enabled=False."""
-        contest, problem = self._make_contest("C-302", ai_assistant_enabled=False)
+        contest, problem = self._make_contest(ai_assistant_enabled=False)
 
         resp = self.client.get(f"{self.url}?problem_id={problem._id}&contest_id={contest.id}")
         body = self._streaming_body(resp)
@@ -1167,7 +1168,7 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
 
     def test_contest_stream_llm_hint_invisible_contest(self):
         """app-error (permission-denied) when contest has visible=False."""
-        contest, problem = self._make_contest("C-303", visible=False)
+        contest, problem = self._make_contest(visible=False)
 
         resp = self.client.get(f"{self.url}?problem_id={problem._id}&contest_id={contest.id}")
         body = self._streaming_body(resp)
@@ -1177,7 +1178,7 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
 
     def test_contest_stream_llm_hint_password_no_session(self):
         """app-error when contest is password-protected and no password is in session."""
-        contest, problem = self._make_contest("C-304", password="secret")
+        contest, problem = self._make_contest(password="secret")
 
         resp = self.client.get(f"{self.url}?problem_id={problem._id}&contest_id={contest.id}")
         body = self._streaming_body(resp)
@@ -1187,7 +1188,7 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
 
     def test_contest_stream_llm_hint_password_wrong(self):
         """app-error when session contains a wrong password."""
-        contest, problem = self._make_contest("C-305", password="secret")
+        contest, problem = self._make_contest(password="secret")
 
         session = self.client.session
         session[CONTEST_PASSWORD_SESSION_KEY] = {contest.id: "wrong"}
@@ -1206,7 +1207,7 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
             'data: {"choices":[{"delta":{"content":"힌트"}}]}',
             "data: [DONE]",
         ])
-        contest, problem = self._make_contest("C-306", password="secret")
+        contest, problem = self._make_contest(password="secret")
 
         session = self.client.session
         session[CONTEST_PASSWORD_SESSION_KEY] = {contest.id: "secret"}
@@ -1222,7 +1223,6 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
     def test_contest_stream_llm_hint_not_started(self):
         """app-error (permission-denied) when the contest has not started yet."""
         contest, problem = self._make_contest(
-            "C-307",
             start_time=timezone.localtime(timezone.now()) + timedelta(hours=1),
         )
 
@@ -1240,7 +1240,6 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
             "data: [DONE]",
         ])
         contest, problem = self._make_contest(
-            "C-308",
             password="secret",
             start_time=timezone.localtime(timezone.now()) + timedelta(hours=1),
         )
@@ -1256,7 +1255,7 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
 
     def test_contest_stream_llm_hint_hidden_problem(self):
         """app-error when the problem itself has visible=False within an accessible contest."""
-        contest, problem = self._make_contest("C-309")
+        contest, problem = self._make_contest()
         problem.visible = False
         problem.save(update_fields=["visible"])
 
@@ -1589,7 +1588,7 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
     # 레거시 대회 (ai_assistant_enabled 필드 도입 이전 생성) 테스트
     # ------------------------------------------------------------------
 
-    def _make_public_contest_no_ai(self, problem_id):
+    def _make_public_contest_no_ai(self):
         """비밀번호 없는 공개 대회(ai_assistant_enabled=False)와 문제를 반환한다."""
         contest = Contest.objects.create(
             created_by=self.admin,
@@ -1605,14 +1604,14 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
             allow_paste=True,
             # ai_assistant_enabled 생략 → 모델 기본값(False) 적용
         )
-        problem = self.create_problem_with_custom_field(self.admin, _id=problem_id)
+        problem = self.create_problem_with_custom_field(self.admin)
         problem.contest = contest
         problem.save(update_fields=["contest"])
         return contest, problem
 
     def test_legacy_contest_no_ai_field_blocks_hint(self):
         """ai_assistant_enabled 없이 생성된 레거시 대회는 모델 기본값(False)이 적용되어 AI 힌트가 차단된다."""
-        contest, problem = self._make_public_contest_no_ai("L-001")
+        contest, problem = self._make_public_contest_no_ai()
 
         self.assertFalse(contest.ai_assistant_enabled)
 
@@ -1624,7 +1623,7 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
 
     def test_legacy_contest_after_bulk_disable_blocks_hint(self):
         """데이터 마이그레이션으로 ai_assistant_enabled=True → False로 일괄 전환된 대회도 AI 힌트가 차단된다."""
-        contest, problem = self._make_public_contest_no_ai("L-002")
+        contest, problem = self._make_public_contest_no_ai()
 
         # 마이그레이션 전 상태 재현: 구 기본값(True)으로 강제 설정
         Contest.objects.filter(pk=contest.pk).update(ai_assistant_enabled=True)
@@ -1669,7 +1668,7 @@ class AIHintHistoryAPITest(ProblemCreateTestBase):
         self.admin = self.create_admin(login=False)
         self.problem = self.add_problem(DEFAULT_PROBLEM_DATA, self.admin)
         self.user = self.create_user(email="history@test.com", username="history_test", password="test1234!")
-        self.hidden_problem = self.create_problem_with_custom_field(self.admin, _id="A-211", visible=False)
+        self.hidden_problem = self.create_problem_with_custom_field(self.admin, visible=False)
 
     def test_get_history_require_login(self):
         """로그인하지 않은 유저가 조회 요청 시 에러"""
@@ -1762,7 +1761,7 @@ class AIHintHistoryAPITest(ProblemCreateTestBase):
         from contest.models import Contest
         from contest.tests import DEFAULT_CONTEST_DATA
         contest = Contest.objects.create(created_by=self.admin, **DEFAULT_CONTEST_DATA)
-        contest_problem = self.create_problem_with_custom_field(self.admin, _id="C-999")
+        contest_problem = self.create_problem_with_custom_field(self.admin)
         contest_problem.contest = contest
         contest_problem.save(update_fields=["contest"])
 
@@ -1771,7 +1770,7 @@ class AIHintHistoryAPITest(ProblemCreateTestBase):
         self.assertIsNotNone(resp.data.get("error"))
         self.assertIn("문제를 찾을 수 없습니다.", resp.data.get("data", ""))
 
-    def _make_contest(self, problem_id, **contest_kwargs):
+    def _make_contest(self, **contest_kwargs):
         defaults = {
             "title": "contest test",
             "description": "desc",
@@ -1787,14 +1786,14 @@ class AIHintHistoryAPITest(ProblemCreateTestBase):
         }
         defaults.update(contest_kwargs)
         contest = Contest.objects.create(created_by=self.admin, **defaults)
-        problem = self.create_problem_with_custom_field(self.admin, _id=problem_id)
+        problem = self.create_problem_with_custom_field(self.admin)
         problem.contest = contest
         problem.save(update_fields=["contest"])
         return contest, problem
 
     def test_get_history_with_contest_id_returns_stage_logs(self):
         self.client.force_login(self.user)
-        contest, problem = self._make_contest("C-401")
+        contest, problem = self._make_contest()
         ProblemAIHintLog.objects.create(user=self.user, problem=problem, hint_content="[1단계] 힌트")
         ProblemAIHintLog.objects.create(user=self.user, problem=problem, hint_content="[2단계] 힌트")
 
@@ -1808,7 +1807,7 @@ class AIHintHistoryAPITest(ProblemCreateTestBase):
 
     def test_get_history_contest_requires_password_session(self):
         self.client.force_login(self.user)
-        contest, problem = self._make_contest("C-402", password="secret")
+        contest, problem = self._make_contest(password="secret")
 
         resp = self.client.get(f"{self.url}?problem_id={problem._id}&contest_id={contest.id}")
 
@@ -1818,7 +1817,7 @@ class AIHintHistoryAPITest(ProblemCreateTestBase):
     def test_get_history_contest_not_started(self):
         self.client.force_login(self.user)
         contest, problem = self._make_contest(
-            "C-403", start_time=timezone.localtime(timezone.now()) + timedelta(hours=1),
+            start_time=timezone.localtime(timezone.now()) + timedelta(hours=1),
         )
 
         resp = self.client.get(f"{self.url}?problem_id={problem._id}&contest_id={contest.id}")
@@ -1828,7 +1827,7 @@ class AIHintHistoryAPITest(ProblemCreateTestBase):
 
     def test_get_history_contest_invisible(self):
         self.client.force_login(self.user)
-        contest, problem = self._make_contest("C-404", visible=False)
+        contest, problem = self._make_contest(visible=False)
 
         resp = self.client.get(f"{self.url}?problem_id={problem._id}&contest_id={contest.id}")
 
@@ -1957,7 +1956,7 @@ class ProblemLineageCopyTest(ProblemCreateTestBase):
         self.admin = self.create_super_admin()
         self.contest_1 = self._contest("contest 1")
         self.contest_2 = self._contest("contest 2")
-        self.public = self.create_problem_with_custom_field(self.admin, _id="P-1")
+        self.public = self.create_problem_with_custom_field(self.admin)
 
     def _contest(self, title):
         return Contest.objects.create(
@@ -1966,8 +1965,8 @@ class ProblemLineageCopyTest(ProblemCreateTestBase):
             allowed_ip_ranges=[], visible=True, real_time_rank=True,
         )
 
-    def _contest_problem(self, contest, display_id):
-        problem = self.create_problem_with_custom_field(self.admin, _id=display_id)
+    def _contest_problem(self, contest):
+        problem = self.create_problem_with_custom_field(self.admin)
         problem.contest = contest
         problem.save(update_fields=["contest"])
         return problem
@@ -1995,14 +1994,14 @@ class ProblemLineageCopyTest(ProblemCreateTestBase):
         self.assertEqual(Problem.objects.filter(contest=self.contest_1).count(), 1)
 
     def test_make_public_links_origin_and_rejects_second_publish(self):
-        source = self._contest_problem(self.contest_1, "A")
+        source = self._contest_problem(self.contest_1)
         self.assertSuccess(self._make_public(source))
         published = self._published_from(source)
         self.assertNotEqual(published._id, source._id)
         self.assertFailed(self._make_public(source), f"이미 일반 문제 {published._id}번으로 올라가 있습니다.")
 
     def test_contest_import_copy_cannot_publish_again(self):
-        source = self._contest_problem(self.contest_1, "A")
+        source = self._contest_problem(self.contest_1)
         self.assertSuccess(self._make_public(source))
         published = self._published_from(source)
         self.assertSuccess(self._import(self.contest_1, self.contest_2))
@@ -2019,16 +2018,94 @@ class ProblemLineageCopyTest(ProblemCreateTestBase):
         self.assertFailed(self._make_public(imported), f"이미 일반 문제 {self.public._id}번으로 올라가 있습니다.")
 
     def test_publish_allowed_again_after_published_copy_deleted(self):
-        source = self._contest_problem(self.contest_1, "A")
+        source = self._contest_problem(self.contest_1)
         self.assertSuccess(self._make_public(source))
         self._published_from(source).delete()
         self.assertSuccess(self._make_public(source))
 
+    def test_student_serializers_hide_origin_problem(self):
+        self.assertSuccess(self._add_from_public(self.public, self.contest_1))
+        copy = Problem.objects.get(contest=self.contest_1)
+        for serializer in (ProblemSerializer, ProblemSafeSerializer):
+            with self.subTest(serializer=serializer.__name__):
+                data = serializer(copy).data
+                self.assertNotIn("origin_problem", data)
+                self.assertEqual(data["legacy_id"], copy.legacy_id)
+
     def test_reimport_skips_by_lineage(self):
-        self._contest_problem(self.contest_1, "A")
+        self._contest_problem(self.contest_1)
         self.assertSuccess(self._import(self.contest_1, self.contest_2))
         self.assertSuccess(self._import(self.contest_1, self.contest_2))
         self.assertEqual(Problem.objects.filter(contest=self.contest_2).count(), 1)
+
+
+class ProblemCopyConcurrencyTest(TransactionTestCase):
+
+    def setUp(self):
+        self.admin = User.objects.create(username="root", admin_type=AdminType.SUPER_ADMIN,
+                                         problem_permission=ProblemPermission.ALL)
+        self.contest = Contest.objects.create(
+            created_by=self.admin, title="contest", description="desc", rule_type=ContestRuleType.ACM, password="",
+            start_time=timezone.now() + timedelta(hours=1), end_time=timezone.now() + timedelta(days=1),
+            allowed_ip_ranges=[], visible=True, real_time_rank=True,
+        )
+        self.public = ProblemCreateTestBase.create_problem_with_custom_field(self.admin)
+
+    def _post_twice_at_once(self, url_name, data):
+        original_save = Problem.save
+
+        def slow_save(instance, *args, **kwargs):
+            if instance.pk is None:
+                time.sleep(0.3)
+            return original_save(instance, *args, **kwargs)
+
+        responses = []
+
+        def request():
+            client = Client()
+            client.force_login(self.admin)
+            responses.append(client.post(reverse(url_name), data=json.dumps(data),
+                                         content_type="application/json").json())
+            connection.close()
+
+        with mock.patch.object(Problem, "save", slow_save):
+            threads = [threading.Thread(target=request) for _ in range(2)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        return responses
+
+    def test_concurrent_add_from_public_creates_one_copy(self):
+        responses = self._post_twice_at_once(
+            "add_contest_problem_from_public_api", {"problem_id": self.public.id, "contest_id": self.contest.id})
+        self.assertEqual(sorted(r["error"] is None for r in responses), [False, True])
+        self.assertEqual(Problem.objects.filter(contest=self.contest).count(), 1)
+
+    def test_concurrent_make_public_creates_one_public_problem(self):
+        source = ProblemCreateTestBase.create_problem_with_custom_field(self.admin)
+        Problem.objects.filter(pk=source.pk).update(contest=self.contest)
+        responses = self._post_twice_at_once("make_public_api", {"id": source.id})
+        self.assertEqual(sorted(r["error"] is None for r in responses), [False, True])
+        self.assertEqual(Problem.objects.filter(contest__isnull=True, origin_problem_id=source.id).count(), 1)
+
+
+class DisplayIdMigrationTitleTest(SimpleTestCase):
+
+    def setUp(self):
+        self.rewrite = importlib.import_module(
+            "problem.migrations.0006_problem_display_id_integer").rewrite_title_prefix
+
+    def test_replaces_old_number_prefix(self):
+        self.assertEqual(self.rewrite("[A] 질문", "A", "10", 200), "[10] 질문")
+
+    def test_ignores_titles_without_old_prefix(self):
+        self.assertIsNone(self.rewrite("[B] 질문", "A", "10", 200))
+
+    def test_keeps_title_unchanged_instead_of_truncating(self):
+        title = "[A] " + "가" * 196
+        self.assertEqual(len(title), 200)
+        self.assertIsNone(self.rewrite(title, "A", "10", 200))
 
 
 class ParseProblemTemplateTest(APITestCase):
@@ -2081,9 +2158,9 @@ class UpdateWeeklyStatsTest(APITestCase):
         self.data = copy.deepcopy(DEFAULT_PROBLEM_DATA)
         self.url = self.reverse("update_weekly_stats_api")
 
-        self.problem_1 = ProblemCreateTestBase.create_problem_with_custom_field(self.admin, _id="A-1")
-        self.problem_2 = ProblemCreateTestBase.create_problem_with_custom_field(self.admin, _id="A-2")
-        self.problem_3 = ProblemCreateTestBase.create_problem_with_custom_field(self.admin, _id="A-3")
+        self.problem_1 = ProblemCreateTestBase.create_problem_with_custom_field(self.admin)
+        self.problem_2 = ProblemCreateTestBase.create_problem_with_custom_field(self.admin)
+        self.problem_3 = ProblemCreateTestBase.create_problem_with_custom_field(self.admin)
 
     def test_update_weekly_stats(self):
         week_info_1 = {
@@ -2236,17 +2313,14 @@ class UpdateBonusProblemTest(APITestCase):
 
         self.low_problem_1 = ProblemCreateTestBase.create_problem_with_custom_field(
             self.admin,
-            _id="A-1",
             difficulty=Difficulty.LOW,
         )
         self.mid_problem_1 = ProblemCreateTestBase.create_problem_with_custom_field(
             self.admin,
-            _id="A-2",
             difficulty=Difficulty.MID,
         )
         self.high_problem_1 = ProblemCreateTestBase.create_problem_with_custom_field(
             self.admin,
-            _id="A-3",
             difficulty=Difficulty.HIGH,
         )
 
@@ -2274,7 +2348,6 @@ class UpdateBonusProblemTest(APITestCase):
 
         low_problem_2 = ProblemCreateTestBase.create_problem_with_custom_field(
             self.admin,
-            _id="A-4",
             difficulty=Difficulty.LOW,
         )
 
@@ -2318,7 +2391,6 @@ class UpdateBonusProblemTest(APITestCase):
 
         contest_problem = ProblemCreateTestBase.create_problem_with_custom_field(
             self.admin,
-            _id="C-1",
             difficulty=Difficulty.LOW,
             contest_id=contest["id"],
         )
@@ -2341,7 +2413,6 @@ class UpdateBonusProblemTest(APITestCase):
         # Create an invisible problem
         invisible_problem = ProblemCreateTestBase.create_problem_with_custom_field(
             self.admin,
-            _id="A-6",
             difficulty=Difficulty.LOW,
             visible=False,
         )
@@ -2392,9 +2463,9 @@ class AIHintStatsAPITest(APITestCase):
             create_time=timezone.now() - timedelta(minutes=minutes_ago))
         return sub
 
-    def _contest_problem(self, _id="C-1"):
+    def _contest_problem(self):
         contest = Contest.objects.create(created_by=self.admin, **DEFAULT_CONTEST_DATA)
-        problem = ProblemCreateTestBase.create_problem_with_custom_field(self.admin, _id=_id, contest=contest)
+        problem = ProblemCreateTestBase.create_problem_with_custom_field(self.admin, contest=contest)
         return contest, problem
 
     def _get(self, query=""):
@@ -2460,7 +2531,7 @@ class AIHintStatsAPITest(APITestCase):
         self.assertEqual(data["recent_questions"], [])
 
     def test_top_problems(self):
-        other = ProblemCreateTestBase.create_problem_with_custom_field(self.admin, _id="A-9")
+        other = ProblemCreateTestBase.create_problem_with_custom_field(self.admin)
         self._log(minutes_ago=30, problem=other)
         self._log(minutes_ago=20)
         self._log(minutes_ago=10)
@@ -2526,7 +2597,7 @@ class AIHintStatsAPITest(APITestCase):
 
         분모에서 빠지면 채택률이 늘 100% 로 나온다.
         """
-        other = ProblemCreateTestBase.create_problem_with_custom_field(self.admin, _id="A-9")
+        other = ProblemCreateTestBase.create_problem_with_custom_field(self.admin)
         self._log(minutes_ago=30)
         self._submit(minutes_ago=20)
         self._submit(minutes_ago=10, problem=other)   # AI 조교 없이 제출만

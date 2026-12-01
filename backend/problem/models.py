@@ -78,6 +78,9 @@ def get_default_week_info():
     return {'submission': 0, 'accepted': 0, 'success_rate': 0.0, 'solver': []}
 
 
+LINEAGE_LOCK_NAMESPACE = 7301
+
+
 class Problem(models.Model):
     # display ID
     _id = models.IntegerField(unique=True)
@@ -169,6 +172,11 @@ class Problem(models.Model):
     @classmethod
     def lineage(cls, lineage_id):
         return cls.objects.filter(Q(id=lineage_id) | Q(origin_problem_id=lineage_id))
+
+    @staticmethod
+    def lock_lineage(lineage_id):
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", [LINEAGE_LOCK_NAMESPACE, lineage_id])
 
     @classmethod
     def practice_problems_for(cls, user):
