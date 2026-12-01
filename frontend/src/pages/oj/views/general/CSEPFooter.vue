@@ -57,7 +57,11 @@ export default {
             </a>
           </p>
           <p>
-            <a :href="this.privacy_policy_url">
+            <a
+              :href="this.privacy_policy_url"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               {{ $t("m.PrivacyPolicy") }}
             </a>
           </p>
