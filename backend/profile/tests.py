@@ -381,3 +381,27 @@ class UserProfileDashboardAPITest(APITestCase):
 
         self.assertEqual(response.status_code, 404)
         self.assertFailed(response, "user does not exist")
+
+
+class ProfileProblemDisplayIDRefreshAPITest(APITestCase):
+    def setUp(self):
+        self.create_school_fixtures(1, "Test", 1, "Test")
+        admin = self.create_admin(login=False)
+        self.user = self.create_user(email="fresh@test.com", username="fresh", password="test1234!")
+        self.hidden = ProblemCreateTestBase.create_problem_with_custom_field(admin, visible=False)
+        self.visible = ProblemCreateTestBase.create_problem_with_custom_field(admin)
+
+    def test_refresh_maps_each_problem_by_primary_key(self):
+        profile = self.user.userprofile
+        profile.acm_problems_status = {"problems": {
+            str(self.visible.id): {"status": JudgeStatus.ACCEPTED, "_id": "stale"},
+            str(self.hidden.id): {"status": JudgeStatus.ACCEPTED, "_id": "stale"},
+        }}
+        profile.save(update_fields=["acm_problems_status"])
+
+        self.assertSuccess(self.client.get(self.reverse("display_id_fresh")))
+
+        profile.refresh_from_db()
+        problems = profile.acm_problems_status["problems"]
+        self.assertEqual(problems[str(self.visible.id)]["_id"], self.visible._id)
+        self.assertEqual(problems[str(self.hidden.id)]["_id"], self.hidden._id)

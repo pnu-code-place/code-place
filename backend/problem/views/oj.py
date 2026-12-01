@@ -717,10 +717,10 @@ class RecommendProblemAPI(APIView):
         # 추천 난이도 임시 제외
         # difficulty = self.get_recommend_difficulty(user_score)
         # candidate_problems = Problem.objects.filter(
-        #     difficulty__in=difficulty, visible=True, contest__isnull=True).exclude(_id__in=user_solved_problem)
+        #     difficulty__in=difficulty, visible=True, contest__isnull=True).exclude(id__in=user_solved_problem)
 
         candidate_problems = Problem.objects.filter(
-            visible=True, contest__isnull=True).exclude(_id__in=user_solved_problem)
+            visible=True, contest__isnull=True).exclude(id__in=user_solved_problem)
         recommend_problems = random.sample(list(candidate_problems), min(3, len(candidate_problems)))
 
         return self.success({
@@ -740,7 +740,7 @@ class RecommendProblemAPI(APIView):
         if user_profile is None:
             return None
         solved_problems = user_profile.acm_problems_status.get("problems", {})
-        return [v['_id'] for k, v in solved_problems.items() if v['status'] == JudgeStatus.ACCEPTED]
+        return [int(k) for k, v in solved_problems.items() if k.isdigit() and v.get('status') == JudgeStatus.ACCEPTED]
 
     @staticmethod
     def get_recommend_difficulty(user_score):
@@ -775,7 +775,7 @@ class RecommendProblemAPI(APIView):
         Args:
             field_scores(List[Dict['name', 'score']): 사용자의 모든 영역에 대한 [영역이름, 점수] List, 점수로 오름차순 정렬
             difficulty(String): 추천할 문제의 난이도
-            user_solved_problems(List[String]): 사용자가 이미 푼 문제의 display_id List
+            user_solved_problems(List[int]): 사용자가 이미 푼 문제의 id List
         """
         recommend_problems = []
         for field_score in field_scores:
@@ -783,7 +783,7 @@ class RecommendProblemAPI(APIView):
             field_idx = ProblemField.strToInt[field_score['name']]
             candidate_problems = Problem.objects.filter(
                 field=field_idx, difficulty__in=difficulty, visible=True, contest__isnull=True) \
-                .exclude(_id__in=user_solved_problems)
+                .exclude(id__in=user_solved_problems)
             # 추천문제가 총 3개가 되도록 문제를 선택합니다.
             num_to_pick = min(3 - len(recommend_problems), len(candidate_problems))
             # 후보 문제 중 랜덤으로 recommend_problems에 추가합니다.

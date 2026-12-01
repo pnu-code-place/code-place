@@ -2608,6 +2608,18 @@ class EmptyDataResponseTest(APITestCase):
         self.assertEqual(resp.data["data"]["recommend_problems"], [])
         self.assertEqual(len(resp.data["data"]["field_score"]), len(ProblemField.fields))
 
+    def test_recommend_problem_excludes_solved_by_problem_id_not_display_id(self):
+        admin = self.create_admin(login=False)
+        solved = ProblemCreateTestBase.create_problem_with_custom_field(admin)
+        unsolved = ProblemCreateTestBase.create_problem_with_custom_field(admin)
+        profile = self.user.userprofile
+        profile.acm_problems_status = {
+            "problems": {str(solved.id): {"status": JudgeStatus.ACCEPTED, "_id": unsolved._id}}}
+        profile.save(update_fields=["acm_problems_status"])
+        resp = self.client.get(self.reverse("recommend_problem_api"))
+        self.assertSuccess(resp)
+        self.assertEqual([p["_id"] for p in resp.data["data"]["recommend_problems"]], [unsolved._id])
+
     def test_recommend_problem_returns_null_when_user_score_missing(self):
         UserScore.objects.filter(user=self.user).delete()
         resp = self.client.get(self.reverse("recommend_problem_api"))
