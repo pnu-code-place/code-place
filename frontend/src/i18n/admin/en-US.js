@@ -180,7 +180,7 @@ export const m = {
   // Problem.vue
   Question_Creation: "문제 생성",
   Display_ID: "문제 번호",
-  Check_ID_Duplication: "중복 확인",
+  Display_ID_Auto: "저장하면 자동으로 부여됩니다",
   Title: "제목",
   Question_Title: "문제 제목",
   Description: "문제 설명",
@@ -263,7 +263,8 @@ export const m = {
   ProblemList_Delete_Problem_Content:
     "이 문제를 삭제하겠습니까? 문제와 관련된 모든 제출물도 삭제됩니다.",
   ProblemList_Visible_Problem_Title: "확인",
-  ProblemList_Visible_Problem_Content: "공개할 문제의 번호를 입력해주세요.",
+  ProblemList_Visible_Problem_Content: "이 문제를 일반 문제로 복사합니다. 번호는 자동으로 부여되고, 숨김 상태로 만들어집니다.",
+  ProblemList_Visible_Problem_Done: "일반 문제로 복사했습니다. 일반 문제 목록에서 공개 여부를 설정해주세요.",
 
   // Contest.vue
   CreateContent: "대회 생성",

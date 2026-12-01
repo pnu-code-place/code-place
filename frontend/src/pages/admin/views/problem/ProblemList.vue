@@ -371,14 +371,17 @@ export default {
       )
     },
     makeContestProblemPublic(problemID) {
-      this.$prompt(
+      this.$confirm(
         this.$t("m.ProblemList_Visible_Problem_Content"),
         this.$t("m.ProblemList_Visible_Problem_Title"),
       ).then(
-        ({ value }) => {
+        () => {
           api
-            .makeContestProblemPublic({ id: problemID, display_id: value })
-            .catch()
+            .makeContestProblemPublic({ id: problemID })
+            .then(() =>
+              this.$success(this.$t("m.ProblemList_Visible_Problem_Done")),
+            )
+            .catch(() => {})
         },
         () => {},
       )

@@ -92,24 +92,9 @@ export default {
         .catch(() => {})
     },
     handleAddProblem(problemToAdd) {
-      // console.log(this.problems)
-      // console.log(problemID)
-      // this.$prompt(this.$t('m.AddProblem_Modal_Content'), this.$t('m.AddProblem_Modal_Title')).then(({value}) => {
-      //   let data = {
-      //     problem_id: problemID,
-      //     contest_id: this.contestID,
-      //     display_id: value
-      //   }
-      //   api.addProblemFromPublic(data).then(() => {
-      //     this.$emit('on-change')
-      //   }, () => {
-      //   })
-      // }, () => {
-      // })
       let data = {
         problem_id: problemToAdd.id,
         contest_id: this.contestID,
-        display_id: problemToAdd._id,
       }
       api
         .addProblemFromPublic(data)
