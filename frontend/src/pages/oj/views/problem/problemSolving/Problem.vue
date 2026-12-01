@@ -287,6 +287,7 @@ import {
   JUDGE_STATUS,
   CONTEST_STATUS,
   buildProblemCodeKey,
+  buildLegacyProblemCodeKey,
 } from "@/utils/constants"
 import api from "@oj/api"
 import { Pane, Splitpanes } from "splitpanes"
@@ -796,8 +797,20 @@ export default {
         language: this.language,
       })
     },
-    restoreCurrentCode(problemPk) {
-      const problemCode = storage.get(buildProblemCodeKey(problemPk))
+    restoreCurrentCode(problem) {
+      const key = buildProblemCodeKey(problem.id)
+      let problemCode = storage.get(key)
+      if (!problemCode && problem.legacy_id) {
+        const legacyKey = buildLegacyProblemCodeKey(
+          problem.legacy_id,
+          this.contestID,
+        )
+        problemCode = storage.get(legacyKey)
+        if (problemCode) {
+          storage.set(key, problemCode)
+          storage.remove(legacyKey)
+        }
+      }
       if (!problemCode) {
         return false
       }
@@ -886,7 +899,7 @@ export default {
           problem.languages = problem.languages.sort()
           this.problem = problem
 
-          if (restoreCode && !this.restoreCurrentCode(problem.id)) {
+          if (restoreCode && !this.restoreCurrentCode(problem)) {
             this.applyProblemTemplate()
           }
         },

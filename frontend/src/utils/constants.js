@@ -400,6 +400,10 @@ export function buildProblemCodeKey(problemPk) {
   return `${STORAGE_KEY.PROBLEM_CODE}_id_${problemPk}`
 }
 
+export function buildLegacyProblemCodeKey(legacyId, contestID = null) {
+  return `${STORAGE_KEY.PROBLEM_CODE}_${contestID || "NaN"}_${legacyId}`
+}
+
 export const PRIVACY_POLICY_URL =
   "https://acei2027.notion.site/429da425d9f78063a69fce75012a4f50"
 
