@@ -31,6 +31,7 @@ class UserRegisterSerializer(serializers.Serializer):
         regex=r'^\d{6,9}$', min_length=6, max_length=9, error_messages={'invalid': '학번은 6자리 이상 9자리 이하의 숫자만 입력 가능합니다.'})
     collegeId = serializers.IntegerField()
     departmentId = serializers.IntegerField()
+    privacy_agreed = serializers.BooleanField(required=False, default=False)
 
 
 class UserChangePasswordSerializer(serializers.Serializer):

@@ -358,6 +358,7 @@ export default {
         let formData = Object.assign({}, this.formRegister)
         formData["email"] = this.pusanEmail
         delete formData["passwordAgain"]
+        formData["privacy_agreed"] = this.privacyAgreed
         this.btnRegisterLoading = true
         api
           .register(formData)
