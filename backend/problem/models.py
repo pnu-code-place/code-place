@@ -80,6 +80,7 @@ def get_default_week_info():
 class Problem(models.Model):
     # display ID
     _id = models.TextField(db_index=True)
+    legacy_id = models.TextField(null=True)
     contest = models.ForeignKey(Contest, null=True, on_delete=models.CASCADE)
     # for contest problem
     is_public = models.BooleanField(default=False)
