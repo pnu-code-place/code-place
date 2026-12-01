@@ -58,7 +58,6 @@ class ProblemIOModeSerializer(serializers.Serializer):
 
 
 class CreateOrEditProblemSerializer(serializers.Serializer):
-    _id = serializers.CharField(max_length=32, allow_blank=True, allow_null=True)
     title = serializers.CharField(max_length=1024)
     description = serializers.CharField()
     input_description = serializers.CharField()
@@ -187,7 +186,6 @@ class ProblemSafeSerializer(BaseProblemSerializer):
 
 class ContestProblemMakePublicSerializer(serializers.Serializer):
     id = serializers.IntegerField()
-    display_id = serializers.CharField(max_length=32)
 
 
 class ProblemVisibilitySerializer(serializers.Serializer):
@@ -262,7 +260,6 @@ class ExportProblemSerializer(serializers.ModelSerializer):
 class AddContestProblemSerializer(serializers.Serializer):
     contest_id = serializers.IntegerField()
     problem_id = serializers.IntegerField()
-    display_id = serializers.CharField()
 
 
 class ExportProblemRequestSerialzier(serializers.Serializer):
@@ -354,7 +351,7 @@ class RecommendBonusProblemSerializer(serializers.ModelSerializer):
 
 
 class MostDifficultProblemSerializer(serializers.ModelSerializer):
-    _id = serializers.CharField(max_length=128)
+    _id = serializers.IntegerField()
     tags = serializers.SerializerMethodField()
     title = serializers.CharField(max_length=128)
     field = serializers.IntegerField()

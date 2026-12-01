@@ -18,7 +18,6 @@ from django.db import transaction
 from django.db.models import Q
 from django.db.models.functions import Coalesce
 from django.http import StreamingHttpResponse, FileResponse
-from django.shortcuts import get_object_or_404
 from django.utils import translation
 
 from account.decorators import problem_permission_required, ensure_created_by
@@ -214,43 +213,12 @@ class ProblemBase(APIView):
         data["languages"] = list(data["languages"])
 
 
-class ProblemIdDuplicateCheckAPI(APIView):
-
-    def _check_edit_mode(self, _id, problem_id):
-        existing_problem = get_object_or_404(Problem, id=problem_id)
-        if existing_problem._id != _id:
-            duplicate_exists = Problem.objects.exclude(id=problem_id).filter(_id=_id).exists()
-            if duplicate_exists:
-                return self.error("Problem ID already exists")
-        return self.success("Valid Problem ID")
-
-    def _check_create_mode(self, _id):
-        if Problem.objects.filter(_id=_id).exists():
-            return self.error("Problem ID already exists")
-        return self.success("Valid Problem ID")
-
-    def post(self, request):
-
-        data = request.data
-        _id = data.get("_id")
-        problem_id = data.get("problem_id")
-        edit_status = data.get("edit_status", False)
-
-        if edit_status:
-            return self._check_edit_mode(_id, problem_id)
-        else:
-            return self._check_create_mode(_id)
-
-
 class ProblemAPI(ProblemBase):
 
     @problem_permission_required
     @validate_serializer(CreateProblemSerializer)
     def post(self, request):
         data = request.data
-
-        if Problem.objects.filter(_id=data["_id"]).exists():
-            return self.error("Problem ID already exists")
 
         error_info = self.common_checks(request)
         if error_info:
@@ -260,8 +228,6 @@ class ProblemAPI(ProblemBase):
         tags = data.pop("tags")
         data["created_by"] = request.user
         problem = Problem.objects.create(**data)
-        # problem._id = str(problem.id)
-        # problem.save()
 
         for item in tags:
             try:
@@ -308,10 +274,6 @@ class ProblemAPI(ProblemBase):
     def put(self, request):
         data = request.data
         problem_id = data.pop("id")
-
-        if Problem.objects.get(id=problem_id)._id != data["_id"] and Problem.objects.exclude(_id=data["_id"]).filter(
-                _id=data["_id"]).exists():
-            return "Problem ID already exists"
 
         try:
             problem = Problem.objects.get(id=problem_id)
@@ -370,13 +332,6 @@ class ContestProblemAPI(ProblemBase):
 
         if data["rule_type"] != contest.rule_type:
             return self.error("Invalid rule type")
-
-        _id = data["_id"]
-        if not _id:
-            return self.error("Display ID is required")
-
-        if Problem.objects.filter(_id=_id, contest=contest).exists():
-            return self.error("Duplicate Display id")
 
         error_info = self.common_checks(request)
         if error_info:
@@ -443,12 +398,6 @@ class ContestProblemAPI(ProblemBase):
             problem = Problem.objects.get(id=problem_id, contest=contest)
         except Problem.DoesNotExist:
             return self.error("Problem does not exist")
-
-        _id = data["_id"]
-        if not _id:
-            return self.error("Display ID is required")
-        if Problem.objects.exclude(id=problem_id).filter(_id=_id, contest=contest).exists():
-            return self.error("Display ID already exists")
 
         error_info = self.common_checks(request)
         if error_info:
@@ -523,8 +472,6 @@ class ImportContestProblemAPI(APIView):
                 lineage_id = problem.lineage_id
                 if lineage_id in imported_lineages:
                     continue
-                if Problem.objects.filter(contest=to_contest, _id=problem._id).exists():
-                    continue
                 imported_lineages.add(lineage_id)
 
                 tags = problem.tags.all()
@@ -590,10 +537,6 @@ class MakeContestProblemPublicAPIView(APIView):
     @validate_serializer(ContestProblemMakePublicSerializer)
     def post(self, request):
         data = request.data
-        display_id = data.get("display_id")
-        if Problem.objects.filter(_id=display_id, contest_id__isnull=True).exists():
-            return self.error("Duplicate display ID")
-
         try:
             problem = Problem.objects.get(id=data["id"])
         except Problem.DoesNotExist:
@@ -609,7 +552,6 @@ class MakeContestProblemPublicAPIView(APIView):
         problem.pk = None
         problem.origin_problem_id = lineage_id
         problem.contest = None
-        problem._id = display_id
         problem.visible = False
         problem.submission_number = problem.accepted_number = 0
         problem.statistic_info = {}
@@ -634,15 +576,12 @@ class AddContestProblemAPI(APIView):
         lineage_id = problem.lineage_id
         if Problem.lineage(lineage_id).filter(contest=contest).exists():
             return self.error("이미 대회에 추가된 문제입니다.")
-        if Problem.objects.filter(contest=contest, _id=data["display_id"]).exists():
-            return self.error("Duplicate display id in this contest")
 
         tags = problem.tags.all()
         problem.pk = None
         problem.origin_problem_id = lineage_id
         problem.contest = contest
         problem.visible = True
-        problem._id = request.data["display_id"]
         problem.submission_number = problem.accepted_number = 0
         problem.statistic_info = {}
         problem.save()
@@ -897,16 +836,6 @@ class ImportProblemAPI(CSRFExemptAPIView, TestCaseZipProcessor):
                     self.add_field_error(problem_dir, problem_info["title"], ("test_case_score", index, key),
                                          f"testcase 폴더에 {item[key]} 파일이 없습니다")
 
-    def check_display_id(self, problem_info, problem_dir, display_ids):
-        display_id = problem_info["display_id"]
-        if display_id in display_ids:
-            self.add_field_error(problem_dir, problem_info["title"], ("display_id",),
-                                 f"{display_ids[display_id]} 폴더의 문제와 Problem ID '{display_id}'가 겹칩니다")
-        elif Problem.objects.filter(_id=display_id).exists():
-            self.add_field_error(problem_dir, problem_info["title"], ("display_id",),
-                                 f"Problem ID '{display_id}'인 문제가 이미 있습니다")
-        display_ids.setdefault(display_id, problem_dir)
-
     def save_images(self, zip_file, problem_info, images):
         urls = {}
         for src, path in images.items():
@@ -960,7 +889,6 @@ class ImportProblemAPI(CSRFExemptAPIView, TestCaseZipProcessor):
 
         problems = []
         self.errors = []
-        display_ids = {}
         with zip_file:
             name_list = zip_file.namelist()
             if "problem.json" in name_list:
@@ -980,7 +908,7 @@ class ImportProblemAPI(CSRFExemptAPIView, TestCaseZipProcessor):
 
             with transaction.atomic():
                 for problem_dir in sorted(problem_dirs, key=natural_sort_key):
-                    problem = self.import_problem(request, zip_file, tmp_file, problem_dir, name_list, display_ids)
+                    problem = self.import_problem(request, zip_file, tmp_file, problem_dir, name_list)
                     if problem:
                         problems.append(problem)
                 if self.errors:
@@ -1006,7 +934,7 @@ class ImportProblemAPI(CSRFExemptAPIView, TestCaseZipProcessor):
         return sorted((d for d in dirs if d and d not in problem_dirs
                        and not any(p.startswith(d + "/") for p in problem_dirs)), key=natural_sort_key)
 
-    def import_problem(self, request, zip_file, tmp_file, problem_dir, name_list, display_ids):
+    def import_problem(self, request, zip_file, tmp_file, problem_dir, name_list):
         try:
             with zip_file.open(f"{problem_dir}/problem.json") as f:
                 text = f.read().decode("utf-8-sig")
@@ -1037,14 +965,12 @@ class ImportProblemAPI(CSRFExemptAPIView, TestCaseZipProcessor):
             if item not in SysOptions.language_names:
                 self.add_field_error(problem_dir, title, ("template", item), f"지원하지 않는 언어입니다 ({item})")
 
-        problem_info["display_id"] = problem_info["display_id"][:24]
         for k, v in problem_info["template"].items():
             problem_info["template"][k] = build_problem_template(v["prepend"], v["template"], v["append"])
 
         test_cases = self.check_test_cases(problem_info, problem_dir, name_list)
         self.check_test_case_score(problem_info, problem_dir, test_cases)
         images = self.collect_images(problem_info, problem_dir, name_list)
-        self.check_display_id(problem_info, problem_dir, display_ids)
         if self.errors:
             return False
 
@@ -1058,7 +984,6 @@ class ImportProblemAPI(CSRFExemptAPIView, TestCaseZipProcessor):
         self.save_images(zip_file, problem_info, images)
 
         problem_obj = Problem.objects.create(
-            _id=problem_info["display_id"],
             title=problem_info["title"],
             description=problem_info["description"]["value"],
             input_description=problem_info["input_description"]["value"],
@@ -1110,7 +1035,6 @@ class FPSProblemImport(CSRFExemptAPIView):
             template[our_lang] = TEMPLATE_BASE.format(prepend.get(lang, ""), t["code"], append.get(lang, ""))
         spj = problem_data["spj"] is not None
         Problem.objects.create(
-            _id=f"fps-{rand_str(4)}",
             title=problem_data["title"],
             description=problem_data["description"],
             input_description=problem_data["input"],

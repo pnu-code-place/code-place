@@ -275,8 +275,8 @@ class ImportProblemAPITest(APITestCase):
         self.assertEqual(resp.data["data"]["import_count"], 2)
 
         pattern = rf"{settings.UPLOAD_PREFIX}/\w+\.(?:png|jpg)"
-        first = Problem.objects.get(_id="p1")
-        second = Problem.objects.get(_id="p2")
+        first = Problem.objects.get(title="title-p1")
+        second = Problem.objects.get(title="title-p2")
         self.assertNotIn("images/", first.description + second.description + second.hint)
         self.assertIn('width="50"', second.description)
         self.assertEqual(self.read_upload(re.search(pattern, first.description).group()), b"first")
@@ -291,7 +291,7 @@ class ImportProblemAPITest(APITestCase):
         })
         self.assertSuccess(resp)
 
-        problem = Problem.objects.get(_id="p1")
+        problem = Problem.objects.get(title="title-p1")
         pattern = rf"{settings.UPLOAD_PREFIX}/\w+\.png"
         self.assertNotIn("images/", problem.description + problem.hint)
         self.assertEqual([self.read_upload(path) for path in re.findall(pattern, problem.description)], [b"a", b"b"])
@@ -305,7 +305,7 @@ class ImportProblemAPITest(APITestCase):
                                     '<img src="https://example.com/a.png">'), {"a b.png": b"image"}),
         })
         self.assertSuccess(resp)
-        description = Problem.objects.get(_id="p1").description
+        description = Problem.objects.get(title="title-p1").description
         self.assertNotIn("images/", description)
         paths = re.findall(rf"{settings.UPLOAD_PREFIX}/\w+\.png", description)
         self.assertEqual(len(paths), 2)
@@ -417,7 +417,7 @@ class ImportProblemAPITest(APITestCase):
             "1/testcase/1.in": "1", "1/testcase/2.in": "2",
         })
         self.assertSuccess(resp)
-        problem = Problem.objects.get(_id="p1")
+        problem = Problem.objects.get(title="title-p1")
         self.assertTrue(problem.spj)
         self.assertEqual(problem.total_score, 100)
 
@@ -459,18 +459,15 @@ class ImportProblemAPITest(APITestCase):
             ("3", "problem.json", "test_case_score[0].output_name", "testcase 폴더에 2.out 파일이 없습니다", 1),
         ])
 
-    def test_duplicate_display_id(self):
+    def test_same_display_id_in_zip_gets_distinct_numbers(self):
         self.assertSuccess(self.import_zip({"1": (self.problem_json("p1", ""), {})}))
-        resp = self.import_zip({
+        self.assertSuccess(self.import_zip({
             "1": (self.problem_json("p1", ""), {}),
-            "2": (self.problem_json("p2", ""), {}),
-            "3": (self.problem_json("p2", ""), {}),
-        })
-        self.assertFailed(resp)
-        self.assertEqual(Problem.objects.count(), 1)
-        errors = [(error["dir"], error["message"]) for error in resp.data["data"]["errors"]]
-        self.assertEqual(errors, [("1", "Problem ID 'p1'인 문제가 이미 있습니다"),
-                                  ("3", "2 폴더의 문제와 Problem ID 'p2'가 겹칩니다")])
+            "2": (self.problem_json("p1", ""), {}),
+        }))
+        numbers = list(Problem.objects.order_by("id").values_list("_id", flat=True))
+        self.assertEqual(len(numbers), 3)
+        self.assertEqual(len(set(numbers)), 3)
 
     def test_failure_rolls_back_all_problems_and_files(self):
         uploads = set(os.listdir(settings.UPLOAD_DIR))
@@ -520,11 +517,11 @@ class ProblemAdminAPITest(APITestCase):
         self.assertSuccess(resp)
         return resp
 
-    def test_duplicate_display_id(self):
-        self.test_create_problem()
-
-        resp = self.client.post(self.url, data=self.data)
-        self.assertFailed(resp, "Problem ID already exists")
+    def test_display_id_is_assigned_automatically(self):
+        first = self.test_create_problem().data["data"]
+        second = self.test_create_problem().data["data"]
+        self.assertIsInstance(first["_id"], int)
+        self.assertEqual(second["_id"], first["_id"] + 1)
 
     def test_spj(self):
         data = copy.deepcopy(self.data)
@@ -816,12 +813,12 @@ class ProblemAPITest(ProblemCreateTestBase):
 
     def test_get_one_problem(self):
         self.client.force_login(User.objects.get(username="test"))
-        resp = self.client.get(self.url + "?problem_id=" + self.problem._id)
+        resp = self.client.get(self.url + "?problem_id=" + str(self.problem._id))
         self.assertSuccess(resp)
 
     def test_get_one_problem_requires_login(self):
         self.client.logout()
-        resp = self.client.get(self.url + "?problem_id=" + self.problem._id)
+        resp = self.client.get(self.url + "?problem_id=" + str(self.problem._id))
         self.assertFailed(resp, "Please login first")
         self.assertEqual(resp.status_code, 401)
 
@@ -923,7 +920,7 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
         self.assertIn("There are exactly 5 levels.", msgs[0]["content"])
 
         # messages[1]: 문제 데이터 (HTML 태그 미포함, problem._id 포함)
-        self.assertIn(self.stage_problem._id, msgs[1]["content"])
+        self.assertIn(str(self.stage_problem._id), msgs[1]["content"])
         self.assertNotIn("<p>", msgs[1]["content"])
 
         # messages[2]: 트리거 — 첫 요청이므로 1단계를 명시해야 함
@@ -1967,57 +1964,61 @@ class ProblemLineageCopyTest(ProblemCreateTestBase):
         problem.save(update_fields=["contest"])
         return problem
 
-    def _add_from_public(self, problem, contest, display_id="1000"):
+    def _add_from_public(self, problem, contest):
         return self.client.post(self.reverse("add_contest_problem_from_public_api"),
-                                data={"problem_id": problem.id, "contest_id": contest.id, "display_id": display_id})
+                                data={"problem_id": problem.id, "contest_id": contest.id})
 
-    def _make_public(self, problem, display_id):
-        return self.client.post(self.reverse("make_public_api"), data={"id": problem.id, "display_id": display_id})
+    def _make_public(self, problem):
+        return self.client.post(self.reverse("make_public_api"), data={"id": problem.id})
 
     def _import(self, from_contest, to_contest):
         return self.client.post(self.reverse("import_contest_problem_api"),
                                 data={"from_contest_id": from_contest.id, "contest_id": to_contest.id})
 
+    def _published_from(self, source):
+        return Problem.objects.get(contest__isnull=True, origin_problem_id=source.lineage_id)
+
     def test_add_from_public_links_origin_and_rejects_same_problem_twice(self):
-        self.assertSuccess(self._add_from_public(self.public, self.contest_1, "A"))
+        self.assertSuccess(self._add_from_public(self.public, self.contest_1))
         copy = Problem.objects.get(contest=self.contest_1)
         self.assertEqual(copy.origin_problem_id, self.public.id)
-        self.assertFailed(self._add_from_public(self.public, self.contest_1, "B"), "이미 대회에 추가된 문제입니다.")
+        self.assertNotEqual(copy._id, self.public._id)
+        self.assertFailed(self._add_from_public(self.public, self.contest_1), "이미 대회에 추가된 문제입니다.")
         self.assertEqual(Problem.objects.filter(contest=self.contest_1).count(), 1)
 
     def test_make_public_links_origin_and_rejects_second_publish(self):
         source = self._contest_problem(self.contest_1, "A")
-        self.assertSuccess(self._make_public(source, "PUB-1"))
-        published = Problem.objects.get(contest__isnull=True, _id="PUB-1")
-        self.assertEqual(published.origin_problem_id, source.id)
-        self.assertFailed(self._make_public(source, "PUB-2"), "이미 일반 문제 PUB-1번으로 올라가 있습니다.")
+        self.assertSuccess(self._make_public(source))
+        published = self._published_from(source)
+        self.assertNotEqual(published._id, source._id)
+        self.assertFailed(self._make_public(source), f"이미 일반 문제 {published._id}번으로 올라가 있습니다.")
 
     def test_contest_import_copy_cannot_publish_again(self):
         source = self._contest_problem(self.contest_1, "A")
-        self.assertSuccess(self._make_public(source, "PUB-1"))
+        self.assertSuccess(self._make_public(source))
+        published = self._published_from(source)
         self.assertSuccess(self._import(self.contest_1, self.contest_2))
         imported = Problem.objects.get(contest=self.contest_2)
         self.assertEqual(imported.origin_problem_id, source.id)
-        self.assertFailed(self._make_public(imported, "PUB-2"), "이미 일반 문제 PUB-1번으로 올라가 있습니다.")
+        self.assertFailed(self._make_public(imported), f"이미 일반 문제 {published._id}번으로 올라가 있습니다.")
         self.assertEqual(Problem.objects.filter(contest__isnull=True, title=source.title).count(), 2)
 
     def test_copy_of_public_problem_cannot_be_published_as_duplicate(self):
-        self.assertSuccess(self._add_from_public(self.public, self.contest_1, "A"))
+        self.assertSuccess(self._add_from_public(self.public, self.contest_1))
         self.assertSuccess(self._import(self.contest_1, self.contest_2))
         imported = Problem.objects.get(contest=self.contest_2)
         self.assertEqual(imported.origin_problem_id, self.public.id)
-        self.assertFailed(self._make_public(imported, "PUB-2"), "이미 일반 문제 P-1번으로 올라가 있습니다.")
+        self.assertFailed(self._make_public(imported), f"이미 일반 문제 {self.public._id}번으로 올라가 있습니다.")
 
     def test_publish_allowed_again_after_published_copy_deleted(self):
         source = self._contest_problem(self.contest_1, "A")
-        self.assertSuccess(self._make_public(source, "PUB-1"))
-        Problem.objects.filter(contest__isnull=True, _id="PUB-1").delete()
-        self.assertSuccess(self._make_public(source, "PUB-2"))
+        self.assertSuccess(self._make_public(source))
+        self._published_from(source).delete()
+        self.assertSuccess(self._make_public(source))
 
-    def test_reimport_skips_by_lineage_even_after_display_id_changes(self):
-        source = self._contest_problem(self.contest_1, "A")
+    def test_reimport_skips_by_lineage(self):
+        self._contest_problem(self.contest_1, "A")
         self.assertSuccess(self._import(self.contest_1, self.contest_2))
-        Problem.objects.filter(pk=source.pk).update(_id="Z")
         self.assertSuccess(self._import(self.contest_1, self.contest_2))
         self.assertEqual(Problem.objects.filter(contest=self.contest_2).count(), 1)
 
@@ -2458,7 +2459,7 @@ class AIHintStatsAPITest(APITestCase):
 
         data = self._get()
 
-        self.assertEqual([p["display_id"] for p in data["top_problems"]], [self.problem._id, "A-9"])
+        self.assertEqual([p["display_id"] for p in data["top_problems"]], [self.problem._id, other._id])
         self.assertEqual(data["top_problems"][0]["turns"], 2)
         self.assertEqual(data["top_problems"][0]["users"], 1)
 

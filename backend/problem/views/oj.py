@@ -23,6 +23,7 @@ from ..ai_assistant import chat_hint, stage_hint
 from ..ai_assistant.client import LLMHintError
 from ..ai_assistant.messages import AIHintMessage
 from ..models import (AIHintMode, Problem, ProblemRuleType, ProblemTag, ProblemAIHintLog)
+from ..utils import to_display_id
 from ..serializers import (MostDifficultProblemSerializer, ProblemSafeSerializer, ProblemSerializer, ProblemPublicListSerializer,
                            RecommendBonusProblemSerializer, TagSerializer, AIHintLogSerializer)
 from ..tasks import update_weekly_stats
@@ -140,7 +141,7 @@ class ProblemAPI(APIView):
                 return self.error("Please login first", err="permission-denied", status=401)
             try:
                 problem = Problem.objects.select_related("created_by") \
-                    .get(_id=problem_id, contest_id__isnull=True, visible=True)
+                    .get(_id=to_display_id(problem_id), contest_id__isnull=True, visible=True)
                 problem_data = ProblemSerializer(problem).data
                 self._add_problem_status(request, problem_data)
                 problem_data["allow_paste"] = True    # 기본 문제는 복사 붙여넣기 허용
@@ -387,7 +388,7 @@ class ProblemLLMHintAPI(APIView):
                 scope=scope,
             )
         try:
-            problem = Problem.objects.get(_id=problem_id, contest_id=contest_id, visible=True)
+            problem = Problem.objects.get(_id=to_display_id(problem_id), contest_id=contest_id, visible=True)
         except Problem.DoesNotExist:
             return self._error_response(AIHintMessage.PROBLEM_NOT_FOUND, metric_status="problem_not_found", scope=scope)
 
@@ -438,7 +439,7 @@ class ProblemLLMHintAPI(APIView):
         language = data.get("language") or None
 
         try:
-            problem = Problem.objects.get(_id=problem_id, contest_id__isnull=True, visible=True)
+            problem = Problem.objects.get(_id=to_display_id(problem_id), contest_id__isnull=True, visible=True)
         except Problem.DoesNotExist:
             return self._error_response(AIHintMessage.PROBLEM_NOT_FOUND, metric_status="problem_not_found", scope=scope)
 
@@ -576,7 +577,7 @@ class AIHintHistoryAPI(APIView):
             mode = AIHintMode.CHAT
 
         try:
-            problem = Problem.objects.get(_id=problem_id, visible=True, **problem_filter)
+            problem = Problem.objects.get(_id=to_display_id(problem_id), visible=True, **problem_filter)
         except Problem.DoesNotExist:
             return self.error("문제를 찾을 수 없습니다.")
 
@@ -621,7 +622,7 @@ class ContestProblemAPI(APIView):
         if problem_id:
             try:
                 problem = Problem.objects.select_related("created_by").get(
-                    _id=problem_id, contest=self.contest, visible=True)
+                    _id=to_display_id(problem_id), contest=self.contest, visible=True)
             except Problem.DoesNotExist:
                 return self.error("Problem does not exist.")
             if self.contest.problem_details_permission(request.user):

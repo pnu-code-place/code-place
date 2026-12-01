@@ -1,4 +1,4 @@
-from django.db import models
+from django.db import connection, models
 from django.db.models import Q
 from utils.models import JSONField
 from account.models import ProblemPermission, User
@@ -80,7 +80,7 @@ def get_default_week_info():
 
 class Problem(models.Model):
     # display ID
-    _id = models.TextField(db_index=True)
+    _id = models.IntegerField(unique=True)
     legacy_id = models.TextField(null=True)
     origin_problem = models.ForeignKey(
         "self", null=True, blank=True, db_constraint=False, on_delete=models.DO_NOTHING, related_name="+"
@@ -145,8 +145,14 @@ class Problem(models.Model):
 
     class Meta:
         db_table = "problem"
-        unique_together = (("_id", "contest"),)
         ordering = ("create_time",)
+
+    def save(self, *args, **kwargs):
+        if self.pk is None:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT nextval('problem_display_id_seq')")
+                self._id = cursor.fetchone()[0]
+        super().save(*args, **kwargs)
 
     @property
     def lineage_id(self):
