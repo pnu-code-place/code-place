@@ -27,7 +27,7 @@
       <HomeNoticeProblemRow />
       <div class="sidebar-col">
         <HomeRankingSidebar />
-        <HomeActivitySidebar />
+        <!-- 랜덤 문제 추천 카드(HomeActivitySidebar.vue)는 현재 사용하지 않음 -->
       </div>
     </div>
     <HomeNewFeatureBanner />
@@ -50,7 +50,6 @@ import HomeNewFeatureBanner from "../home/HomeNewFeatureBanner.vue"
 import HomeQuickNavCards from "../home/HomeQuickNavCards.vue"
 import HomeNoticeProblemRow from "../home/HomeNoticeProblemRow.vue"
 import HomeRankingSidebar from "../home/HomeRankingSidebar.vue"
-import HomeActivitySidebar from "../home/HomeActivitySidebar.vue"
 import HomeOngoingContests from "../home/HomeOngoingContests.vue"
 import HomeWeeklyServices from "../home/HomeWeeklyServices.vue"
 import HomeCTABanner from "../home/HomeCTABanner.vue"

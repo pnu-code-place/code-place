@@ -10,6 +10,7 @@
       :options="cmOptions"
       @ready="onCmReady"
       @input="onCmCodeChange"
+      @changes="onCmChanges"
     >
     </codemirror>
   </div>
@@ -114,6 +115,13 @@ export default {
     onCmReady(cm) {
       if (cm) {
         cm.setOption("lineWrapping", true)
+      }
+    },
+    // 사용자가 직접한 입력을 이벤트로 보낸다.
+    // 저장된 코드,기본 코드 자동 채움 제외함~
+    onCmChanges(cm, changes) {
+      if (changes.some((c) => c.origin && c.origin !== "setValue")) {
+        this.$emit("user-input")
       }
     },
     onCmCodeChange(newCode) {

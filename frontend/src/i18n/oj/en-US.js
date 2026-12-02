@@ -407,10 +407,6 @@ export const m = {
   Home_Bonus_Problem_Badge: "점수 2배",
   Home_Bonus_Problem_Load_Failed: "보너스 문제를 불러오지 못했습니다.",
   Home_Bonus_Problem_Empty: "이번 주 보너스 문제가 없습니다.",
-  //HomeProblemRecommendationBox.vue
-  HomeProblemRecommendation: "이주의 보너스 문제",
-  HomeProblemRecommendation_Info:
-    "주마다 보너스 점수(x2)가 있는 문제를 추천해드려요!",
   //HomeRankingBox.vue
   Title_Home_Ranking: "실시간 랭킹",
   Top_Three_Home_Ranking: "Top 3",

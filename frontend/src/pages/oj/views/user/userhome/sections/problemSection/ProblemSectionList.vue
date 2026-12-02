@@ -148,6 +148,7 @@
                     name: 'problem-details',
                     params: { problemID: problem.id },
                   }"
+                  @click.native="trackProblemClick(problem.id)"
                 >
                   <span class="calendar-problem__id">{{ problem.id }}</span>
                   <span class="calendar-problem__title">
@@ -189,6 +190,7 @@
                       name: 'problem-details',
                       params: { problemID: problem.id },
                     }"
+                    @click.native="trackProblemClick(problem.id)"
                   >
                     <span class="calendar-popover__item-id">
                       {{ problem.id }}
@@ -236,6 +238,7 @@
                     name: 'problem-details',
                     params: { problemID: problem.id },
                   }"
+                  @click.native="trackProblemClick(problem.id)"
                   :aria-label="problem.title"
                 >
                   <span class="all-problem-item__id">{{ problem.id }}</span>
@@ -253,6 +256,7 @@
 </template>
 
 <script>
+import { trackEvent } from "@/utils/analytics"
 import api from "@oj/api"
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome"
 import { library } from "@fortawesome/fontawesome-svg-core"
@@ -314,6 +318,12 @@ export default {
     }
   },
   methods: {
+    trackProblemClick(problemId) {
+      trackEvent("problem_click", {
+        problem_id: problemId,
+        entry_source: "other",
+      })
+    },
     init() {
       this.initQuery()
       this.optionInit()
