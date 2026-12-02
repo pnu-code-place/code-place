@@ -2044,14 +2044,22 @@ class ProblemCopyConcurrencyTest(TransactionTestCase):
     def setUp(self):
         self.admin = User.objects.create(username="root", admin_type=AdminType.SUPER_ADMIN,
                                          problem_permission=ProblemPermission.ALL)
-        self.contest = Contest.objects.create(
-            created_by=self.admin, title="contest", description="desc", rule_type=ContestRuleType.ACM, password="",
+        self.contest = self._contest("contest")
+        self.public = ProblemCreateTestBase.create_problem_with_custom_field(self.admin)
+
+    def _contest(self, title):
+        return Contest.objects.create(
+            created_by=self.admin, title=title, description="desc", rule_type=ContestRuleType.ACM, password="",
             start_time=timezone.now() + timedelta(hours=1), end_time=timezone.now() + timedelta(days=1),
             allowed_ip_ranges=[], visible=True, real_time_rank=True,
         )
-        self.public = ProblemCreateTestBase.create_problem_with_custom_field(self.admin)
 
-    def _post_twice_at_once(self, url_name, data):
+    def _contest_problem(self, contest, origin=None):
+        problem = ProblemCreateTestBase.create_problem_with_custom_field(self.admin)
+        Problem.objects.filter(pk=problem.pk).update(contest=contest, origin_problem_id=origin and origin.id)
+        return problem
+
+    def _post_at_once(self, url_name, payloads):
         original_save = Problem.save
 
         def slow_save(instance, *args, **kwargs):
@@ -2061,7 +2069,7 @@ class ProblemCopyConcurrencyTest(TransactionTestCase):
 
         responses = []
 
-        def request():
+        def request(data):
             client = Client()
             client.force_login(self.admin)
             responses.append(client.post(reverse(url_name), data=json.dumps(data),
@@ -2069,7 +2077,7 @@ class ProblemCopyConcurrencyTest(TransactionTestCase):
             connection.close()
 
         with mock.patch.object(Problem, "save", slow_save):
-            threads = [threading.Thread(target=request) for _ in range(2)]
+            threads = [threading.Thread(target=request, args=(data,)) for data in payloads]
             for thread in threads:
                 thread.start()
             for thread in threads:
@@ -2077,17 +2085,39 @@ class ProblemCopyConcurrencyTest(TransactionTestCase):
         return responses
 
     def test_concurrent_add_from_public_creates_one_copy(self):
-        responses = self._post_twice_at_once(
-            "add_contest_problem_from_public_api", {"problem_id": self.public.id, "contest_id": self.contest.id})
+        data = {"problem_id": self.public.id, "contest_id": self.contest.id}
+        responses = self._post_at_once("add_contest_problem_from_public_api", [data, data])
         self.assertEqual(sorted(r["error"] is None for r in responses), [False, True])
         self.assertEqual(Problem.objects.filter(contest=self.contest).count(), 1)
 
     def test_concurrent_make_public_creates_one_public_problem(self):
-        source = ProblemCreateTestBase.create_problem_with_custom_field(self.admin)
-        Problem.objects.filter(pk=source.pk).update(contest=self.contest)
-        responses = self._post_twice_at_once("make_public_api", {"id": source.id})
+        source = self._contest_problem(self.contest)
+        responses = self._post_at_once("make_public_api", [{"id": source.id}, {"id": source.id}])
         self.assertEqual(sorted(r["error"] is None for r in responses), [False, True])
         self.assertEqual(Problem.objects.filter(contest__isnull=True, origin_problem_id=source.id).count(), 1)
+
+    def test_concurrent_import_copies_each_problem_once(self):
+        target = self._contest("target")
+        self._contest_problem(self.contest)
+        self._contest_problem(self.contest)
+        data = {"from_contest_id": self.contest.id, "contest_id": target.id}
+        responses = self._post_at_once("import_contest_problem_api", [data, data])
+        self.assertEqual([r["error"] for r in responses], [None, None])
+        self.assertEqual(Problem.objects.filter(contest=target).count(), 2)
+
+    def test_concurrent_imports_with_reversed_problem_order_do_not_deadlock(self):
+        first, second, target = self._contest("first"), self._contest("second"), self._contest("target")
+        x = self._contest_problem(first)
+        y = self._contest_problem(first)
+        self._contest_problem(second, origin=y)
+        self._contest_problem(second, origin=x)
+        responses = self._post_at_once("import_contest_problem_api", [
+            {"from_contest_id": first.id, "contest_id": target.id},
+            {"from_contest_id": second.id, "contest_id": target.id},
+        ])
+        self.assertEqual([r["error"] for r in responses], [None, None])
+        origins = sorted(Problem.objects.filter(contest=target).values_list("origin_problem_id", flat=True))
+        self.assertEqual(origins, sorted([x.id, y.id]))
 
 
 class DisplayIdMigrationTitleTest(SimpleTestCase):

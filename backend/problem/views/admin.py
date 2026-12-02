@@ -466,39 +466,21 @@ class ImportContestProblemAPI(APIView):
             if from_contest.created_by != request.user:
                 return self.error("You don't have permission to import from this contest.")
 
-        source_problems = Problem.objects.filter(contest=from_contest).order_by('create_time')
+        source_problems = list(Problem.objects.filter(contest=from_contest).order_by("create_time"))
 
         with transaction.atomic():
-            for problem in source_problems:
-                lineage_id = problem.lineage_id
+            for lineage_id in sorted({problem.lineage_id for problem in source_problems}):
                 Problem.lock_lineage(lineage_id)
-                if Problem.lineage(lineage_id).filter(contest=to_contest).exists():
+            for problem in source_problems:
+                if Problem.lineage(problem.lineage_id).filter(contest=to_contest).exists():
                     continue
-
-                tags = list(problem.tags.all())
-
-                # 새로운 테스트케이스 디렉토리 복사
-                new_test_case_id = None
+                overrides = {"created_by": request.user}
                 if problem.test_case_id:
                     src_dir = os.path.join(settings.TEST_CASE_DIR, problem.test_case_id)
                     if os.path.isdir(src_dir):
-                        new_test_case_id = rand_str()
-                        dest_dir = os.path.join(settings.TEST_CASE_DIR, new_test_case_id)
-                        shutil.copytree(src_dir, dest_dir)
-
-                # PK를 None으로 설정하여 새 객체로 저장
-                problem.pk = None
-                problem.origin_problem_id = lineage_id
-                problem.contest = to_contest
-                problem.visible = True
-                if new_test_case_id:
-                    problem.test_case_id = new_test_case_id
-                problem.submission_number = 0
-                problem.accepted_number = 0
-                problem.statistic_info = {}
-                problem.created_by = request.user
-                problem.save()
-                problem.tags.set(tags)
+                        overrides["test_case_id"] = rand_str()
+                        shutil.copytree(src_dir, os.path.join(settings.TEST_CASE_DIR, overrides["test_case_id"]))
+                problem.copy_to(to_contest, visible=True, **overrides)
 
         return self.success()
 
@@ -551,15 +533,7 @@ class MakeContestProblemPublicAPIView(APIView):
             published = Problem.lineage(lineage_id).filter(contest__isnull=True).first()
             if published:
                 return self.error(f"이미 일반 문제 {published._id}번으로 올라가 있습니다.")
-            tags = list(problem.tags.all())
-            problem.pk = None
-            problem.origin_problem_id = lineage_id
-            problem.contest = None
-            problem.visible = False
-            problem.submission_number = problem.accepted_number = 0
-            problem.statistic_info = {}
-            problem.save()
-            problem.tags.set(tags)
+            problem.copy_to(None, visible=False)
         return self.success()
 
 
@@ -581,15 +555,7 @@ class AddContestProblemAPI(APIView):
             Problem.lock_lineage(lineage_id)
             if Problem.lineage(lineage_id).filter(contest=contest).exists():
                 return self.error("이미 대회에 추가된 문제입니다.")
-            tags = list(problem.tags.all())
-            problem.pk = None
-            problem.origin_problem_id = lineage_id
-            problem.contest = contest
-            problem.visible = True
-            problem.submission_number = problem.accepted_number = 0
-            problem.statistic_info = {}
-            problem.save()
-            problem.tags.set(tags)
+            problem.copy_to(contest, visible=True)
         return self.success()
 
 

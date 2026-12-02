@@ -178,6 +178,21 @@ class Problem(models.Model):
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", [LINEAGE_LOCK_NAMESPACE, lineage_id])
 
+    def copy_to(self, contest, visible, **overrides):
+        tags = list(self.tags.all())
+        problem = Problem.objects.get(pk=self.pk)
+        problem.pk = None
+        problem.origin_problem_id = self.lineage_id
+        problem.contest = contest
+        problem.visible = visible
+        problem.submission_number = problem.accepted_number = 0
+        problem.statistic_info = {}
+        for field, value in overrides.items():
+            setattr(problem, field, value)
+        problem.save()
+        problem.tags.set(tags)
+        return problem
+
     @classmethod
     def practice_problems_for(cls, user):
         problems = cls.objects.filter(contest_id__isnull=True)
