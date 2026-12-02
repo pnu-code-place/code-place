@@ -19,11 +19,13 @@ from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.cache import cache
 from django.db import DatabaseError, IntegrityError, connection, transaction
-from django.test import Client, SimpleTestCase, TransactionTestCase
+from django.apps import apps as django_apps
+from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from utils.constants import BOJ_SOURCE, Difficulty, ProblemField
+from utils.shortcuts import rand_str
 from utils.api.tests import APITestCase
 from unittest import mock
 
@@ -2032,6 +2034,16 @@ class ProblemLineageCopyTest(ProblemCreateTestBase):
                 self.assertNotIn("origin_problem", data)
                 self.assertEqual(data["legacy_id"], copy.legacy_id)
 
+    def test_copies_do_not_inherit_legacy_id(self):
+        source = self._contest_problem(self.contest_1)
+        originals = [source.pk, self.public.pk]
+        Problem.objects.filter(pk__in=originals).update(legacy_id="A")
+        self.assertSuccess(self._add_from_public(self.public, self.contest_1))
+        self.assertSuccess(self._make_public(source))
+        self.assertSuccess(self._import(self.contest_1, self.contest_2))
+        copies = Problem.objects.exclude(pk__in=originals)
+        self.assertEqual(list(copies.values_list("legacy_id", flat=True)), [None] * 4)
+
     def test_reimport_skips_by_lineage(self):
         self._contest_problem(self.contest_1)
         self.assertSuccess(self._import(self.contest_1, self.contest_2))
@@ -2118,6 +2130,42 @@ class ProblemCopyConcurrencyTest(TransactionTestCase):
         self.assertEqual([r["error"] for r in responses], [None, None])
         origins = sorted(Problem.objects.filter(contest=target).values_list("origin_problem_id", flat=True))
         self.assertEqual(origins, sorted([x.id, y.id]))
+
+
+class DisplayIdMigrationLinkCopiesTest(TestCase):
+
+    def setUp(self):
+        self.link_copies = importlib.import_module("problem.migrations.0006_problem_display_id_integer").link_copies
+        self.admin = User.objects.create(username="root", admin_type=AdminType.SUPER_ADMIN)
+        self.test_case_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.test_case_dir, ignore_errors=True)
+
+    def _problem(self, title, info=None):
+        problem = ProblemCreateTestBase.create_problem_with_custom_field(self.admin, title=title, test_case_id=rand_str())
+        if info is not None:
+            os.makedirs(os.path.join(self.test_case_dir, problem.test_case_id))
+            with open(os.path.join(self.test_case_dir, problem.test_case_id, "info"), "w") as f:
+                f.write(info)
+        return problem
+
+    def _origins(self, *problems):
+        with override_settings(TEST_CASE_DIR=self.test_case_dir):
+            self.link_copies(django_apps, None)
+        return [Problem.objects.get(pk=p.pk).origin_problem_id for p in problems]
+
+    def test_links_same_content_only_when_both_infos_match(self):
+        original, copy = self._problem("same", "info"), self._problem("same", "info")
+        other = self._problem("same", "other")
+        self.assertEqual(self._origins(original, copy, other), [None, original.id, None])
+
+    def test_does_not_link_when_info_is_missing(self):
+        problems = [self._problem("both missing"), self._problem("both missing"),
+                    self._problem("one missing"), self._problem("one missing", "info")]
+        self.assertEqual(self._origins(*problems), [None] * 4)
+
+    def test_missing_first_info_does_not_block_other_matches(self):
+        missing, original, copy = self._problem("t"), self._problem("t", "info"), self._problem("t", "info")
+        self.assertEqual(self._origins(missing, original, copy), [None, None, original.id])
 
 
 class DisplayIdMigrationTitleTest(SimpleTestCase):

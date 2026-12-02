@@ -65,12 +65,14 @@ def link_copies(apps, schema_editor):
             union(members[0], member)
 
     for members in by_content.values():
-        first_info = read_test_case_info(test_case_ids[members[0]])
-        for member in members[1:]:
+        by_info = defaultdict(list)
+        for member in members:
             info = read_test_case_info(test_case_ids[member])
-            if first_info is not None and info is not None and first_info != info:
-                continue
-            union(members[0], member)
+            if info is not None:
+                by_info[info].append(member)
+        for same in by_info.values():
+            for member in same[1:]:
+                union(same[0], member)
 
     copies = defaultdict(list)
     for problem_id in parent:

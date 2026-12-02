@@ -182,6 +182,7 @@ class Problem(models.Model):
         tags = list(self.tags.all())
         problem = Problem.objects.get(pk=self.pk)
         problem.pk = None
+        problem.legacy_id = None
         problem.origin_problem_id = self.lineage_id
         problem.contest = contest
         problem.visible = visible
