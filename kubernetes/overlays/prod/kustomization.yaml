@@ -32,7 +32,7 @@ images:
     newTag: 31c451dfa17a890bd8886ec23c3984b2cb689915-prod
   - name: frontend
     newName: harbor.code-place-dev.kr/code-place-prod/frontend
-    newTag: 31c451dfa17a890bd8886ec23c3984b2cb689915-prod
+    newTag: e1579ca7fb603e99be521dcafed0bcea79e11ba9-prod
   - name: judge-server
     newName: harbor.code-place-dev.kr/code-place-prod/judge-server
     newTag: 1.0.3
