@@ -1,4 +1,5 @@
 <script>
+import { trackEvent } from "@/utils/analytics"
 // const problem = {
 //   id : 1001,
 //   title: 'A+B',
@@ -8,6 +9,14 @@
 export default {
   props: ["problem"],
   name: "problem-badge",
+  methods: {
+    trackProblemClick(problemId) {
+      trackEvent("problem_click", {
+        problem_id: problemId,
+        entry_source: "other",
+      })
+    },
+  },
   computed: {
     submitTime() {
       // 2021-07-02T08:25:49.443682Z -> 2021-07-02 08:25:49
@@ -28,6 +37,7 @@ export default {
   <Tooltip :content="problem.title">
     <router-link
       :to="{ name: 'problem-details', params: { problemID: problem.id } }"
+      @click.native="trackProblemClick(problem.id)"
     >
       {{ problem.id }}
     </router-link>
