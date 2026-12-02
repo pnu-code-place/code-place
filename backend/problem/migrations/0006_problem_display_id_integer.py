@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 from collections import defaultdict
@@ -18,14 +19,23 @@ def copy_display_id(apps, schema_editor):
     Problem.objects.filter(legacy_id__isnull=True).update(legacy_id=F("_id"))
 
 
-def read_test_case_info(test_case_id):
+def test_case_fingerprint(test_case_id):
     if not test_case_id:
         return None
     try:
-        with open(os.path.join(settings.TEST_CASE_DIR, test_case_id, "info"), "rb") as f:
-            return f.read()
+        files = []
+        with os.scandir(os.path.join(settings.TEST_CASE_DIR, test_case_id)) as entries:
+            for entry in entries:
+                if entry.name == "info" or not entry.is_file():
+                    continue
+                digest = hashlib.sha256()
+                with open(entry.path, "rb") as f:
+                    for chunk in iter(lambda: f.read(1 << 20), b""):
+                        digest.update(chunk)
+                files.append((entry.name, digest.hexdigest()))
     except OSError:
         return None
+    return tuple(sorted(files)) or None
 
 
 def link_copies(apps, schema_editor):
@@ -65,12 +75,14 @@ def link_copies(apps, schema_editor):
             union(members[0], member)
 
     for members in by_content.values():
-        by_info = defaultdict(list)
+        if len(members) < 2:
+            continue
+        by_files = defaultdict(list)
         for member in members:
-            info = read_test_case_info(test_case_ids[member])
-            if info is not None:
-                by_info[info].append(member)
-        for same in by_info.values():
+            fingerprint = test_case_fingerprint(test_case_ids[member])
+            if fingerprint is not None:
+                by_files[fingerprint].append(member)
+        for same in by_files.values():
             for member in same[1:]:
                 union(same[0], member)
 

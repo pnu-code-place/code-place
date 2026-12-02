@@ -2140,12 +2140,13 @@ class DisplayIdMigrationLinkCopiesTest(TestCase):
         self.test_case_dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.test_case_dir, ignore_errors=True)
 
-    def _problem(self, title, info=None):
+    def _problem(self, title, files=None):
         problem = ProblemCreateTestBase.create_problem_with_custom_field(self.admin, title=title, test_case_id=rand_str())
-        if info is not None:
+        if files is not None:
             os.makedirs(os.path.join(self.test_case_dir, problem.test_case_id))
-            with open(os.path.join(self.test_case_dir, problem.test_case_id, "info"), "w") as f:
-                f.write(info)
+            for name, content in files.items():
+                with open(os.path.join(self.test_case_dir, problem.test_case_id, name), "w") as f:
+                    f.write(content)
         return problem
 
     def _origins(self, *problems):
@@ -2153,18 +2154,28 @@ class DisplayIdMigrationLinkCopiesTest(TestCase):
             self.link_copies(django_apps, None)
         return [Problem.objects.get(pk=p.pk).origin_problem_id for p in problems]
 
-    def test_links_same_content_only_when_both_infos_match(self):
-        original, copy = self._problem("same", "info"), self._problem("same", "info")
-        other = self._problem("same", "other")
+    def _files(self, input_data="1\n", output="1\n"):
+        return {"info": '{"spj": true}', "1.in": input_data, "1.out": output}
+
+    def test_links_same_content_only_when_test_case_files_match(self):
+        original, copy = self._problem("same", self._files()), self._problem("same", self._files())
+        other = self._problem("same", self._files(output="2\n"))
         self.assertEqual(self._origins(original, copy, other), [None, original.id, None])
 
-    def test_does_not_link_when_info_is_missing(self):
-        problems = [self._problem("both missing"), self._problem("both missing"),
-                    self._problem("one missing"), self._problem("one missing", "info")]
-        self.assertEqual(self._origins(*problems), [None] * 4)
+    def test_does_not_link_when_only_input_differs_with_same_info(self):
+        first = self._problem("spj", self._files(input_data="1\n"))
+        second = self._problem("spj", self._files(input_data="2\n"))
+        self.assertEqual(self._origins(first, second), [None, None])
 
-    def test_missing_first_info_does_not_block_other_matches(self):
-        missing, original, copy = self._problem("t"), self._problem("t", "info"), self._problem("t", "info")
+    def test_does_not_link_when_test_case_files_are_missing(self):
+        problems = [self._problem("both missing"), self._problem("both missing"),
+                    self._problem("one missing"), self._problem("one missing", self._files()),
+                    self._problem("info only", {"info": "{}"}), self._problem("info only", {"info": "{}"})]
+        self.assertEqual(self._origins(*problems), [None] * 6)
+
+    def test_missing_first_test_case_does_not_block_other_matches(self):
+        missing = self._problem("t")
+        original, copy = self._problem("t", self._files()), self._problem("t", self._files())
         self.assertEqual(self._origins(missing, original, copy), [None, None, original.id])
 
 
