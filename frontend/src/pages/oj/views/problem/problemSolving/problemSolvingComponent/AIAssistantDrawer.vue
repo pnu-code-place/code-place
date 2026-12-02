@@ -451,6 +451,9 @@ export default {
     handleSend() {
       if (!this.canSend) return
       const text = this.questionInput.trim()
+      // 답변 도착 전에 다른 문제로 이동해도 질문한 문제로 기록되도록 미리 저장
+      const askedProblemId = this.problemID
+      const isContestQuestion = this.isContestMode
 
       this.closeStream()
       this.isLoading = true
@@ -507,8 +510,8 @@ export default {
           this.scrollToBottom()
         },
         done: () => {
-          if (!this.isContestMode) {
-            trackEvent("ai_assistant_question", { problem_id: this.problemID })
+          if (!isContestQuestion) {
+            trackEvent("ai_assistant_question", { problem_id: askedProblemId })
           }
           this.isLoading = false
           this.closeStream()

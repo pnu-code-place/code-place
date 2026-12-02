@@ -1182,12 +1182,15 @@ export default {
       }
       const submitFunc = (data, detailsVisible) => {
         this.statusVisible = true
+        // 응답 전에 다른 문제로 이동해도 제출한 문제로 기록되도록 미리 저장
+        const submittedProblemId = this.problemID
+        const isContestSubmission = this.isContestProblem
         api.submitCode(data).then(
           (res) => {
             this.submissionId = res.data.data && res.data.data.submission_id
-            if (!this.isContestProblem) {
+            if (!isContestSubmission) {
               trackEvent("submit", {
-                problem_id: this.problemID,
+                problem_id: submittedProblemId,
                 language: data.language,
               })
             }
