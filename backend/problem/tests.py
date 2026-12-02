@@ -2167,11 +2167,34 @@ class DisplayIdMigrationLinkCopiesTest(TestCase):
         second = self._problem("spj", self._files(input_data="2\n"))
         self.assertEqual(self._origins(first, second), [None, None])
 
+    def _download_test_cases(self, problem):
+        self.client.force_login(self.admin)
+        with override_settings(TEST_CASE_DIR=self.test_case_dir):
+            response = self.client.get(reverse("test_case_api"), {"problem_id": problem.id})
+            self.assertEqual(response.status_code, 200)
+            with ZipFile(io.BytesIO(b"".join(response.streaming_content))) as archive:
+                self.assertIn("1.in", archive.namelist())
+        self.assertTrue(os.path.isfile(os.path.join(
+            self.test_case_dir, problem.test_case_id, problem.test_case_id + ".zip")))
+
+    def test_links_copies_after_one_test_case_download(self):
+        original, copy = self._problem("same", self._files()), self._problem("same", self._files())
+        self._download_test_cases(original)
+        self.assertEqual(self._origins(original, copy), [None, original.id])
+
+    def test_links_copies_after_both_test_case_downloads(self):
+        original, copy = self._problem("same", self._files()), self._problem("same", self._files())
+        self._download_test_cases(original)
+        self._download_test_cases(copy)
+        self.assertEqual(self._origins(original, copy), [None, original.id])
+
     def test_does_not_link_when_test_case_files_are_missing(self):
         problems = [self._problem("both missing"), self._problem("both missing"),
                     self._problem("one missing"), self._problem("one missing", self._files()),
-                    self._problem("info only", {"info": "{}"}), self._problem("info only", {"info": "{}"})]
-        self.assertEqual(self._origins(*problems), [None] * 6)
+                    self._problem("info only", {"info": "{}"}), self._problem("info only", {"info": "{}"}),
+                    self._problem("zip only", {"download.zip": "archive"}),
+                    self._problem("zip only", {"download.zip": "archive"})]
+        self.assertEqual(self._origins(*problems), [None] * 8)
 
     def test_missing_first_test_case_does_not_block_other_matches(self):
         missing = self._problem("t")

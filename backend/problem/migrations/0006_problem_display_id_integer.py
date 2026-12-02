@@ -26,7 +26,7 @@ def test_case_fingerprint(test_case_id):
         files = []
         with os.scandir(os.path.join(settings.TEST_CASE_DIR, test_case_id)) as entries:
             for entry in entries:
-                if entry.name == "info" or not entry.is_file():
+                if entry.name == "info" or entry.name.lower().endswith(".zip") or not entry.is_file():
                     continue
                 digest = hashlib.sha256()
                 with open(entry.path, "rb") as f:
