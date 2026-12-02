@@ -32,6 +32,7 @@
 </template>
 
 <script>
+import { trackEvent } from "@/utils/analytics"
 import { defineComponent } from "vue"
 import FieldCategoryBox from "../../../../components/FieldCategoryBox.vue"
 import { FIELD_MAP } from "../../../../../../utils/constants"
@@ -54,6 +55,10 @@ export default defineComponent({
   },
   methods: {
     enterProblemDetail(problemId) {
+      trackEvent("problem_click", {
+        problem_id: problemId,
+        entry_source: "recommended",
+      })
       this.$router.push({
         name: "problem-details",
         params: { problemID: problemId },
