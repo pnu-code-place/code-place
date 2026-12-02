@@ -253,6 +253,7 @@
               :cursorPos.sync="cursorPos"
               :allowPaste="allowPaste"
               ref="myCm"
+              @user-input="onUserCodeInput"
             />
             <StickyLnCol :cursorPos="cursorPos" />
           </div>
@@ -279,6 +280,7 @@
 </template>
 
 <script>
+import { trackEvent } from "@/utils/analytics"
 import { mapGetters, mapActions, mapState } from "vuex"
 import { types } from "../../../../../store"
 import storage from "@/utils/storage"
@@ -342,6 +344,7 @@ export default {
       contestID: "",
       problemID: "",
       aiAssistantVisible: false,
+      codeInputTracked: false,
       paneSizes: [DEFAULT_LEFT_PANE_SIZE, 100 - DEFAULT_LEFT_PANE_SIZE],
       lastLeftPaneSize: DEFAULT_LEFT_PANE_SIZE,
       lastAiPaneSize: DEFAULT_AI_PANE_SIZE,
@@ -483,6 +486,7 @@ export default {
       }
     },
     resetProblemState() {
+      this.codeInputTracked = false
       this.clearSubmissionRefresh()
       this.statusVisible = false
       this.captchaRequired = false
@@ -641,8 +645,6 @@ export default {
       return this.pxToPaneSize(COLLAPSED_PROBLEM_PANE_WIDTH + navWidth)
     },
     // AI 조교가 열린 상태의 [문제, 코드, AI] 비율.
-    // 코드 패널이 MIN_EDITOR_WIDTH_WITH_AI 보다 좁아지지 않도록
-    // AI 패널을 먼저 줄이고, 그래도 모자라면 문제 패널을 줄인다.
     getAiPaneLayout(leftSize, aiSize) {
       const collapsed = this.problemPaneCollapsed
       const minLeft = collapsed ? this.getCollapsedLeftSize() : MIN_PANE_SIZE
@@ -691,6 +693,9 @@ export default {
       }
     },
     openAIAssistant() {
+      if (!this.isContestProblem) {
+        trackEvent("ai_assistant_open", { problem_id: this.problemID })
+      }
       this.syncLastPaneSizes()
       this.aiAssistantVisible = true
       this.paneSizes = this.computePaneSizes()
@@ -1149,6 +1154,14 @@ export default {
       }
       this.refreshStatus = setTimeout(checkStatus, 2000)
     },
+    // 문제 화면을 열 때마다 첫 사용자 입력 1번만 보낸다
+    onUserCodeInput() {
+      if (this.codeInputTracked || this.isContestProblem) {
+        return
+      }
+      this.codeInputTracked = true
+      trackEvent("code_input_start", { problem_id: this.problemID })
+    },
     submitCode() {
       if (this.code.trim() === "") {
         this.$error(this.$i18n.t("m.Code_can_not_be_empty"))
@@ -1172,6 +1185,12 @@ export default {
         api.submitCode(data).then(
           (res) => {
             this.submissionId = res.data.data && res.data.data.submission_id
+            if (!this.isContestProblem) {
+              trackEvent("submit", {
+                problem_id: this.problemID,
+                language: data.language,
+              })
+            }
             // 定时检查状态
             this.submitting = false
             this.submissionExists = true

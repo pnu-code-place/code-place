@@ -178,6 +178,7 @@
 </template>
 
 <script>
+import { trackEvent } from "@/utils/analytics"
 import api from "@oj/api"
 import { mapGetters } from "vuex"
 import { renderAIMarkdown } from "./aiAssistantMarkdown"
@@ -506,6 +507,9 @@ export default {
           this.scrollToBottom()
         },
         done: () => {
+          if (!this.isContestMode) {
+            trackEvent("ai_assistant_question", { problem_id: this.problemID })
+          }
           this.isLoading = false
           this.closeStream()
           this.refocusInput()
