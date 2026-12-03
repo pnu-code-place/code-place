@@ -17,8 +17,6 @@
       <Input
         style="width: 200px"
         v-model="keyword"
-        @on-enter="filterByKeyword"
-        @on-click="filterByKeyword"
         :placeholder="$t('m.Search_Problem')"
         icon="ios-search-strong"
       />
@@ -58,7 +56,7 @@
           @click="goContestProblem(problem._id)"
         >
           <td style="white-space: nowrap; text-align: left">
-            {{ problem._id }}
+            {{ problem.contest_label }}
           </td>
           <td class="TableTitle">
             {{ problem.title }}
@@ -92,7 +90,7 @@
           :key="`contest-problem-row-compact-${problem._id}`"
           @click="goContestProblem(problem._id)"
         >
-          <td>{{ problem._id }}</td>
+          <td>{{ problem.contest_label }}</td>
           <td class="TableTitle">
             {{ problem.title }}
           </td>
@@ -106,7 +104,7 @@
 <script>
 import { mapState, mapGetters } from "vuex"
 import { ProblemMixin } from "@oj/components/mixins"
-import { DIFFICULTY_MAP, FIELD_MAP } from "../../../../../utils/constants"
+import { DIFFICULTY_MAP } from "../../../../../utils/constants"
 import CustomTooltip from "@oj/components/CustomTooltip"
 
 export default {
@@ -116,24 +114,17 @@ export default {
   data() {
     return {
       keyword: "",
-      totalProblems: 0,
-      limit: 10,
-      page: 1,
       problemLoadError: false,
     }
   },
   mounted() {
     this.getContestProblems()
-    this.totalProblems = this.problems.length
   },
   methods: {
-    filterByKeyword() {
-      this.getContestProblems()
-    },
     getContestProblems() {
       this.problemLoadError = false
       this.$store
-        .dispatch("getContestProblems", this.keyword)
+        .dispatch("getContestProblems")
         .catch((err) => {
           this.problemLoadError = true
           console.error("Failed to fetch contest problems:", err)
@@ -179,18 +170,22 @@ export default {
   },
   computed: {
     ...mapState({
-      problems: (state) => state.contest.contestProblems,
+      allProblems: (state) => state.contest.contestProblems,
     }),
+    problems() {
+      const query = this.keyword.trim().toLowerCase()
+      if (!query) return this.allProblems
+      return this.allProblems.filter((problem) =>
+        [problem.contest_label, problem._id, problem.title, ...problem.tags]
+          .some((value) => String(value).toLowerCase().includes(query)),
+      )
+    },
     ...mapGetters([
-      "isAuthenticated",
       "contestRuleType",
       "OIContestRealTimePermission",
     ]),
     DIFFICULTY_MAP() {
       return DIFFICULTY_MAP
-    },
-    FIELD_MAP() {
-      return FIELD_MAP
     },
   },
 }

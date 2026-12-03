@@ -340,6 +340,7 @@
 
 <script>
 import { defineComponent } from "vue"
+import { mapGetters } from "vuex"
 import { DIFFICULTY_MAP, FIELD_MAP } from "../../../../../../utils/constants"
 
 export default defineComponent({
@@ -414,6 +415,7 @@ export default defineComponent({
     },
   },
   computed: {
+    ...mapGetters(["contestProblemLabel"]),
     FIELD_MAP() {
       return FIELD_MAP
     },
@@ -430,7 +432,10 @@ export default defineComponent({
     },
     problemTitleText() {
       if (!this.problem || !this.problem._id) return "\u00A0"
-      return `${this.problem._id}. ${this.problem.title}`
+      const label = this.contestID
+        ? this.contestProblemLabel(this.problem._id)
+        : null
+      return `${label || this.problem._id}. ${this.problem.title}`
     },
     problemZoomStyle() {
       const scale = this.problemZoomPercent / 100

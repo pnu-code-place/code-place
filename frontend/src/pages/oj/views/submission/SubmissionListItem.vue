@@ -1,5 +1,6 @@
 <script>
 import moment from "moment"
+import { mapGetters } from "vuex"
 import { JUDGE_STATUS } from "../../../../utils/constants"
 
 export default {
@@ -15,6 +16,7 @@ export default {
     },
   },
   computed: {
+    ...mapGetters(["contestProblemLabel"]),
     submit_time() {
       const submittedAt = moment.utc(this.item.create_time).local()
       const now = moment()
@@ -28,6 +30,12 @@ export default {
     },
     problemID() {
       return this.item.problem_id || this.item.problem
+    },
+    problemDisplayID() {
+      if (this.contestID) {
+        return this.contestProblemLabel(this.problemID) || this.problemID
+      }
+      return `${this.problemID}번`
     },
     resultDisplay() {
       return this.$t(
@@ -119,7 +127,7 @@ export default {
     <td class="submitted-at">{{ this.submit_time }}</td>
     <td>
       <button class="problem-link problem-id-link" @click.stop="goProblem">
-        {{ problemID }}번
+        {{ problemDisplayID }}
       </button>
     </td>
     <td class="user-cell">
