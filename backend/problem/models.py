@@ -1,4 +1,4 @@
-from django.db import connection, models
+from django.db import connection, models, transaction
 from django.db.models import Max, Q
 from utils.models import JSONField
 from account.models import ProblemPermission, User
@@ -160,14 +160,17 @@ class Problem(models.Model):
             return cursor.fetchone()[0]
 
     def save(self, *args, **kwargs):
-        if self.pk is None:
+        if self.pk is not None:
+            return super().save(*args, **kwargs)
+        with transaction.atomic():
             with connection.cursor() as cursor:
                 cursor.execute("SELECT nextval('problem_display_id_seq')")
                 self._id = cursor.fetchone()[0]
             if self.contest_id and self.contest_order is None:
+                Contest.objects.select_for_update(no_key=True).get(pk=self.contest_id)
                 orders = Problem.objects.filter(contest_id=self.contest_id)
                 self.contest_order = (orders.aggregate(last=Max("contest_order"))["last"] or 0) + 1
-        super().save(*args, **kwargs)
+            super().save(*args, **kwargs)
 
     @classmethod
     def in_contest_order(cls, contest):

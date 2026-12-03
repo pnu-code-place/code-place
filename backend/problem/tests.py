@@ -2224,6 +2224,23 @@ class ProblemCopyConcurrencyTest(TransactionTestCase):
         self.assertEqual(sorted(r["error"] is None for r in responses), [False, True])
         self.assertEqual(Problem.objects.filter(contest=self.contest).count(), 1)
 
+    def test_concurrent_adds_get_different_contest_order(self):
+        others = [ProblemCreateTestBase.create_problem_with_custom_field(self.admin) for _ in range(2)]
+        original_save_base = Problem.save_base
+
+        def slow_save_base(instance, *args, **kwargs):
+            if instance.pk is None:
+                time.sleep(0.3)
+            return original_save_base(instance, *args, **kwargs)
+
+        with mock.patch.object(Problem, "save_base", slow_save_base):
+            responses = self._post_at_once("add_contest_problem_from_public_api", [
+                {"problem_id": problem.id, "contest_id": self.contest.id} for problem in [self.public, *others]
+            ])
+        self.assertEqual([r["error"] for r in responses], [None] * 3)
+        orders = Problem.in_contest_order(self.contest).values_list("contest_order", flat=True)
+        self.assertEqual(list(orders), [1, 2, 3])
+
     def test_concurrent_make_public_creates_one_public_problem(self):
         source = self._contest_problem(self.contest)
         responses = self._post_at_once("make_public_api", [{"id": source.id}, {"id": source.id}])
