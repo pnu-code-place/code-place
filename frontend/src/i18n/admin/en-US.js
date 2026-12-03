@@ -233,7 +233,6 @@ export const m = {
   Contest_Problem_List: "대회 문제 목록",
 
   // AddPublicProblem.vue
-  AddProblem_Table_ID: "ID",
   AddProblem_Table_DisplayId: "문제 번호",
   AddProblem_Table_Title: "문제명",
   AddProblem_Table_Option: "옵션",
@@ -243,7 +242,6 @@ export const m = {
   Import_Successfully: "문제를 성공적으로 가져왔습니다.",
 
   // ImportAndExport.vue
-  ImportAndExport_ID: "ID",
   ImportAndExport_Display_ID: "문제 번호",
   ImportAndExport_Title: "문제명",
   ImportAndExport_Author: "작성자",
@@ -253,7 +251,6 @@ export const m = {
   ImportAndExport_Import_FPS: "FPS 문제 가져오기 (beta)",
 
   // ProblemList.vue
-  ProblemList_ID: "ID",
   ProblemList_Title: "문제명",
   ProblemList_Author: "작성자",
   ProblemList_Create_Time: "생성일",

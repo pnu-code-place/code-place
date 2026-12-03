@@ -53,7 +53,7 @@
       >
         <el-table-column v-if="!contestId" type="selection" width="55">
         </el-table-column>
-        <el-table-column width="100" prop="id" :label="$t('m.ProblemList_ID')">
+        <el-table-column width="100" prop="_id" :label="$t('m.Display_ID')">
         </el-table-column>
         <el-table-column prop="title" :label="$t('m.ProblemList_Title')">
           <template slot-scope="{ row }">
@@ -206,7 +206,7 @@
       @close-on-click-modal="false"
     >
       <div>
-        <p>{{ $t("m.Display_ID") }}: {{ currentRow.id }}</p>
+        <p>{{ $t("m.Display_ID") }}: {{ currentRow._id }}</p>
         <p>{{ $t("m.ProblemList_Title") }}: {{ currentRow.title }}</p>
       </div>
       <span slot="footer">

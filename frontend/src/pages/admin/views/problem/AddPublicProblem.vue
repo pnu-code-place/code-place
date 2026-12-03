@@ -8,12 +8,6 @@
     </el-input>
     <el-table :data="problems" v-loading="loading">
       <el-table-column
-        :label="$t('m.AddProblem_Table_ID')"
-        width="100"
-        prop="id"
-      >
-      </el-table-column>
-      <el-table-column
         :label="$t('m.AddProblem_Table_DisplayId')"
         width="200"
         prop="_id"
