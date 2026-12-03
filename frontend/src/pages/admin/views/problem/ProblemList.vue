@@ -271,6 +271,7 @@
 import Sortable from "sortablejs"
 import api from "../../api.js"
 import utils from "@/utils/utils"
+import { CONTEST_STATUS } from "@/utils/constants"
 import { getContestProblemLabel } from "@/utils/contestProblemLabels"
 import AddProblemComponent from "./AddPublicProblem.vue"
 import ImportFromContest from "./ImportFromContest.vue"
@@ -353,13 +354,25 @@ export default {
       problems.splice(newIndex, 0, ...problems.splice(oldIndex, 1))
       this.setContestProblems(problems)
       this.loading = true
-      api
-        .reorderContestProblems({
-          contest_id: this.contestId,
-          problem_ids: problems.map((problem) => problem.id),
-        })
+      this.confirmReorder()
+        .then(() =>
+          api.reorderContestProblems({
+            contest_id: this.contestId,
+            problem_ids: problems.map((problem) => problem.id),
+          }),
+        )
         .catch(() => {})
         .then(() => this.getProblemList())
+    },
+    confirmReorder() {
+      return api.getContest(this.contestId).then((res) => {
+        if (res.data.data.status !== CONTEST_STATUS.UNDERWAY) return
+        return this.$confirm(
+          this.$t("m.ProblemList_Reorder_Content"),
+          this.$t("m.ProblemList_Reorder_Title"),
+          { type: "warning" },
+        )
+      })
     },
     handleDblclick(row) {
       row.isEditing = true
