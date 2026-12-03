@@ -377,7 +377,8 @@ class ContestProblemAPI(ProblemBase):
             ensure_created_by(contest, user)
         except Contest.DoesNotExist:
             return self.error("Contest does not exist")
-        problems = Problem.in_contest_order(contest)
+        problems = Problem.in_contest_order(contest).select_related("created_by__userprofile").prefetch_related(
+            "tags", "solved_by")
         if user.is_admin():
             problems = problems.filter(contest__created_by=user)
         keyword = request.GET.get("keyword")
@@ -416,7 +417,7 @@ class ContestProblemAPI(ProblemBase):
 
         for k, v in data.items():
             setattr(problem, k, v)
-        problem.save()
+        problem.save(update_fields=list(data))
 
         problem.tags.remove(*problem.tags.all())
         for tag in tags:

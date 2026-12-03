@@ -21,6 +21,7 @@ from django.core.cache import cache
 from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.apps import apps as django_apps
 from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -44,7 +45,7 @@ from .ai_assistant.client import (CLUSTER_VLLM_CHAT_COMPLETIONS_URL, LOCAL_VLLM_
 from .ai_assistant.chat_hint import GENERAL_MAX_TOKENS, MAX_QUESTION_LENGTH
 from .ai_assistant.stage_hint import stream_problem_hint
 
-from .views.admin import TestCaseAPI
+from .views.admin import ContestProblemAPI, TestCaseAPI
 from .views.oj import AI_HINT_BUCKET, ProblemLLMHintAPI
 from utils.throttling import TokenBucket
 from .utils import parse_problem_template
@@ -1910,6 +1911,31 @@ class ContestProblemAdminTest(APITestCase):
         resp = self.client.get(f"{self.url}?contest_id={self.contest['id']}&limit=5&offset=5")
         self.assertEqual([problem["id"] for problem in resp.data["data"]["results"]], ids)
         self.assertEqual(resp.data["data"]["total"], 12)
+
+    def test_contest_problem_list_query_count_does_not_grow(self):
+        counts = []
+        for _ in range(2):
+            self._create_problems(3)
+            with CaptureQueriesContext(connection) as queries:
+                self._ordered_ids()
+            counts.append(len(queries))
+        self.assertEqual(counts[0], counts[1])
+
+    def test_edit_keeps_order_and_submission_count_changed_meanwhile(self):
+        problem_id = self._create_problems(1)[0]
+        original = ContestProblemAPI.common_checks
+
+        def change_meanwhile(view, request):
+            Problem.objects.filter(id=problem_id).update(contest_order=3, submission_number=7)
+            return original(view, request)
+
+        data = dict(copy.deepcopy(DEFAULT_PROBLEM_DATA), id=problem_id, contest_id=self.contest["id"], visible=False,
+                    title="edited", rule_type=ProblemRuleType.ACM)
+        with mock.patch.object(ContestProblemAPI, "common_checks", change_meanwhile):
+            self.assertSuccess(self.client.put(self.url, data=data))
+        problem = Problem.objects.get(id=problem_id)
+        self.assertEqual((problem.title, problem.visible), ("edited", False))
+        self.assertEqual((problem.contest_order, problem.submission_number), (3, 7))
 
     def test_reorder_contest_problems(self):
         first, second, third = self._create_problems(3)
