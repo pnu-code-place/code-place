@@ -1880,6 +1880,22 @@ class ContestProblemAdminTest(APITestCase):
         resp = self.client.get(f"{self.url}?contest_id={contest_id}&id={problem_id}")
         self.assertSuccess(resp)
 
+    def test_cannot_delete_problem_of_running_contest(self):
+        problem_id = self.test_create_contest_problem()["id"]
+        resp = self.client.delete(f"{self.url}?id={problem_id}")
+        self.assertFailed(resp, "진행 중인 대회의 문제는 삭제할 수 없습니다. 대신 비활성화해 주세요.")
+        self.assertTrue(Problem.objects.filter(id=problem_id).exists())
+
+    def test_can_delete_problem_when_contest_is_not_running(self):
+        now = timezone.now()
+        for start, end in ((1, 2), (-2, -1)):
+            with self.subTest(start=start, end=end):
+                Contest.objects.update(start_time=now - timedelta(hours=1), end_time=now + timedelta(hours=1))
+                problem_id = self.test_create_contest_problem()["id"]
+                Contest.objects.update(start_time=now + timedelta(days=start), end_time=now + timedelta(days=end))
+                self.assertSuccess(self.client.delete(f"{self.url}?id={problem_id}"))
+                self.assertFalse(Problem.objects.filter(id=problem_id).exists())
+
 
 class ContestProblemTest(ProblemCreateTestBase):
 
@@ -1924,6 +1940,24 @@ class ContestProblemTest(ProblemCreateTestBase):
         contest.save()
         resp = self.client.get(self.url + "?contest_id=" + str(self.contest["id"]))
         self.assertSuccess(resp)
+
+    def _contest_orders(self):
+        resp = self.client.get(self.url + "?contest_id=" + str(self.contest["id"]))
+        self.assertSuccess(resp)
+        return {problem["id"]: problem["contest_order"] for problem in resp.data["data"]}
+
+    def test_contest_order_is_kept_when_problem_is_hidden(self):
+        first = self.problem
+        self.add_problem(DEFAULT_PROBLEM_DATA, first.created_by)
+        second, third = [self.add_problem(DEFAULT_PROBLEM_DATA, first.created_by) for _ in range(2)]
+        Problem.objects.filter(id__in=[second.id, third.id]).update(contest_id=self.contest["id"])
+        self.assertEqual(self._contest_orders(), {first.id: 1, second.id: 2, third.id: 3})
+
+        Problem.objects.filter(id=second.id).update(visible=False)
+        self.assertEqual(self._contest_orders(), {first.id: 1, third.id: 3})
+
+        Problem.objects.filter(id=second.id).update(visible=True)
+        self.assertEqual(self._contest_orders(), {first.id: 1, second.id: 2, third.id: 3})
 
 
 class AddProblemFromPublicProblemAPITest(ProblemCreateTestBase):

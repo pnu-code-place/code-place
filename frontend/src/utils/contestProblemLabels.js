@@ -1,8 +1,7 @@
-export function getContestProblemLabel(index) {
+export function getContestProblemLabel(order) {
   let label = ""
-  for (let number = index + 1; number > 0; number = Math.floor((number - 1) / 26)) {
+  for (let number = order; number > 0; number = Math.floor((number - 1) / 26)) {
     label = String.fromCharCode(65 + ((number - 1) % 26)) + label
   }
   return label
 }
-

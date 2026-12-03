@@ -671,6 +671,11 @@ class ContestProblemAPI(APIView):
             self._add_problem_status(request, data)
         else:
             data = ProblemSafeSerializer(contest_problems, many=True, context=submission_state_info).data
+
+        problem_ids = Problem.objects.filter(contest=self.contest).order_by("_id").values_list("id", flat=True)
+        orders = {problem_id: order for order, problem_id in enumerate(problem_ids, 1)}
+        for problem in data:
+            problem["contest_order"] = orders.get(problem["id"])
         return self.success(data)
 
 

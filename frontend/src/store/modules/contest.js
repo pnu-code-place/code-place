@@ -181,7 +181,10 @@ const mutations = {
   [types.CHANGE_CONTEST](state, payload) {
     state.contest = payload.contest
     const firstProblem = state.contestProblems[0]
-    if (firstProblem && String(firstProblem.contest) !== String(payload.contest.id)) {
+    if (
+      firstProblem &&
+      String(firstProblem.contest) !== String(payload.contest.id)
+    ) {
       state.contestProblems = []
     }
   },
@@ -251,9 +254,9 @@ const actions = {
         (res) => {
           res.data.data = res.data.data
             .sort((a, b) => a._id - b._id)
-            .map((problem, index) => ({
+            .map((problem) => ({
               ...problem,
-              contest_label: getContestProblemLabel(index),
+              contest_label: getContestProblemLabel(problem.contest_order),
             }))
           if (String(rootState.route.params.contestID) === String(contestID)) {
             commit(types.CHANGE_CONTEST_PROBLEMS, {

@@ -434,6 +434,8 @@ class ContestProblemAPI(ProblemBase):
         except Problem.DoesNotExist:
             return self.error("Problem does not exists")
         ensure_created_by(problem.contest, request.user)
+        if problem.contest.status == ContestStatus.CONTEST_UNDERWAY:
+            return self.error("진행 중인 대회의 문제는 삭제할 수 없습니다. 대신 비활성화해 주세요.")
         if Submission.objects.filter(problem=problem).exists():
             return self.error("Can't delete the problem as it has submissions")
         # d = os.path.join(settings.TEST_CASE_DIR, problem.test_case_id)
