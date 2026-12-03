@@ -2,6 +2,7 @@ import moment from "moment"
 import types from "../types"
 import api from "@oj/api"
 import { CONTEST_STATUS, USER_TYPE, CONTEST_TYPE } from "@/utils/constants"
+import { getContestProblemLabel } from "@/utils/contestProblemLabels"
 
 function getClientTick() {
   if (typeof window !== "undefined" && window.performance) {
@@ -53,6 +54,12 @@ function getElapsedServerNow(state) {
 }
 
 const getters = {
+  contestProblemLabel: (state) => (problemID) => {
+    const problem = state.contestProblems.find(
+      (problem) => String(problem._id) === String(problemID),
+    )
+    return problem ? problem.contest_label : null
+  },
   // contest 是否加载完成
   contestLoaded: (state) => {
     return !!state.contest.status
@@ -173,6 +180,13 @@ const getters = {
 const mutations = {
   [types.CHANGE_CONTEST](state, payload) {
     state.contest = payload.contest
+    const firstProblem = state.contestProblems[0]
+    if (
+      firstProblem &&
+      String(firstProblem.contest) !== String(payload.contest.id)
+    ) {
+      state.contestProblems = []
+    }
   },
   [types.CHANGE_CONTEST_ITEM_VISIBLE](state, payload) {
     state.itemVisible = { ...state.itemVisible, ...payload }
@@ -212,10 +226,14 @@ const mutations = {
 
 const actions = {
   getContest({ commit, rootState, dispatch }) {
+    const contestID = rootState.route.params.contestID
     return new Promise((resolve, reject) => {
-      api.getContest(rootState.route.params.contestID).then(
+      api.getContest(contestID).then(
         (res) => {
           resolve(res)
+          if (String(rootState.route.params.contestID) !== String(contestID)) {
+            return
+          }
           let contest = res.data.data
           commit(types.CHANGE_CONTEST, { contest: contest })
           commit(types.NOW, { now: moment(contest.now) })
@@ -229,25 +247,28 @@ const actions = {
       )
     })
   },
-  getContestProblems({ commit, rootState }, keyword) {
+  getContestProblems({ commit, rootState }) {
+    const contestID = rootState.route.params.contestID
     return new Promise((resolve, reject) => {
-      api.getContestProblemList(rootState.route.params.contestID, keyword).then(
+      api.getContestProblemList(contestID).then(
         (res) => {
-          res.data.data.sort((a, b) => {
-            if (a._id === b._id) {
-              return 0
-            } else if (a._id > b._id) {
-              return 1
-            }
-            return -1
-          })
-          commit(types.CHANGE_CONTEST_PROBLEMS, {
-            contestProblems: res.data.data,
-          })
+          res.data.data = res.data.data
+            .sort((a, b) => a._id - b._id)
+            .map((problem) => ({
+              ...problem,
+              contest_label: getContestProblemLabel(problem.contest_order),
+            }))
+          if (String(rootState.route.params.contestID) === String(contestID)) {
+            commit(types.CHANGE_CONTEST_PROBLEMS, {
+              contestProblems: res.data.data,
+            })
+          }
           resolve(res)
         },
         (err) => {
-          commit(types.CHANGE_CONTEST_PROBLEMS, { contestProblems: [] })
+          if (String(rootState.route.params.contestID) === String(contestID)) {
+            commit(types.CHANGE_CONTEST_PROBLEMS, { contestProblems: [] })
+          }
           reject(err)
         },
       )

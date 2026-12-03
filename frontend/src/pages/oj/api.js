@@ -393,11 +393,9 @@ export default {
       },
     })
   },
-  getContestProblemList(contestId, query) {
-    const params = { contest_id: contestId }
-    if (query) params.query = query
+  getContestProblemList(contestId) {
     return ajax("contest/problem", "get", {
-      params: params,
+      params: { contest_id: contestId },
     })
   },
   getContestProblem(problemID, contestID) {
