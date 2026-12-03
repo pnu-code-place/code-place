@@ -55,7 +55,7 @@
           :key="`contest-problem-row-${problem._id}`"
           @click="goContestProblem(problem._id)"
         >
-          <td style="white-space: nowrap; text-align: left">
+          <td style="white-space: nowrap">
             {{ problem.contest_label }}
           </td>
           <td class="TableTitle">
