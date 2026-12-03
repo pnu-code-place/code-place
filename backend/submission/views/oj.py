@@ -10,6 +10,7 @@ from contest.models import Contest, ContestStatus, ContestRuleType
 from judge.tasks import judge_task
 from options.options import SysOptions
 from problem.models import Problem, ProblemRuleType
+from problem.utils import to_display_id
 from utils.api import APIView, validate_serializer
 from utils.cache import cache
 from utils.captcha import Captcha
@@ -199,7 +200,7 @@ class SubmissionListAPI(APIView):
             # 대회 문제 필터링
             if problem_id:
                 try:
-                    problem = Problem.objects.get(_id=problem_id, contest_id=contest_id, visible=True)
+                    problem = Problem.objects.get(_id=to_display_id(problem_id), contest_id=contest_id, visible=True)
                 except Problem.DoesNotExist:
                     return self.error("Problem doesn't exist")
                 submissions = submissions.filter(problem=problem)
@@ -211,7 +212,7 @@ class SubmissionListAPI(APIView):
 
             if problem_id:
                 try:
-                    problem = Problem.practice_problems_for(request.user).get(_id=problem_id)
+                    problem = Problem.practice_problems_for(request.user).get(_id=to_display_id(problem_id))
                 except Problem.DoesNotExist:
                     return self.error("Problem doesn't exist")
                 submissions = submissions.filter(problem=problem)
@@ -251,7 +252,7 @@ class ContestSubmissionListAPI(APIView):
         username = request.GET.get("username")
         if problem_id:
             try:
-                problem = Problem.objects.get(_id=problem_id, contest_id=contest.id, visible=True)
+                problem = Problem.objects.get(_id=to_display_id(problem_id), contest_id=contest.id, visible=True)
             except Problem.DoesNotExist:
                 return self.error("Problem doesn't exist")
             submissions = submissions.filter(problem=problem)

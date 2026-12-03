@@ -19,7 +19,6 @@ from django.db.models import F, Count, Q, Sum, Value, TextField
 from django.db import DatabaseError, transaction
 
 from contest.models import Contest
-from problem.models import Problem
 from school.models import College, Department
 from utils.constants import ContestRuleType, UNDEFINED_SMTP_USER
 from options.options import SysOptions
@@ -398,26 +397,6 @@ class SessionManagementAPI(APIView):
             return self.success("Succeeded")
         else:
             return self.error("Invalid session_key")
-
-
-class ProfileProblemDisplayIDRefreshAPI(APIView):
-
-    @login_required
-    def get(self, request):
-        profile = request.user.userprofile
-        acm_problems = profile.acm_problems_status.get("problems", {})
-        oi_problems = profile.oi_problems_status.get("problems", {})
-        ids = list(acm_problems.keys()) + list(oi_problems.keys())
-        if not ids:
-            return self.success()
-        display_ids = Problem.objects.filter(id__in=ids, visible=True).values_list("_id", flat=True)
-        id_map = dict(zip(ids, display_ids))
-        for k, v in acm_problems.items():
-            v["_id"] = id_map[k]
-        for k, v in oi_problems.items():
-            v["_id"] = id_map[k]
-        profile.save(update_fields=["acm_problems_status", "oi_problems_status"])
-        return self.success()
 
 
 class OpenAPIAppkeyAPI(APIView):

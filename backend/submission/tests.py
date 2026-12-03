@@ -253,7 +253,7 @@ class SubmissionListAPITest(SubmissionCreateTestBase):
         self.assertFailed(resp, "Limit is needed")
 
     def test_hide_others_submissions_of_hidden_problems(self):
-        hidden = ProblemCreateTestBase.create_problem_with_custom_field(self.admin, _id="hidden", visible=False)
+        hidden = ProblemCreateTestBase.create_problem_with_custom_field(self.admin, visible=False)
         admin_submission = self.create_submission(self.admin, hidden)
         own_submission = self.create_submission(self.user, hidden)
         visible_submission = self.create_submission(self.admin, self.problem)

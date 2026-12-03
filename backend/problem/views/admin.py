@@ -17,10 +17,9 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.http import StreamingHttpResponse, FileResponse
-from django.shortcuts import get_object_or_404
 from django.utils import translation
 
-from account.decorators import problem_permission_required, ensure_created_by
+from account.decorators import admin_role_required, problem_permission_required, ensure_created_by
 from contest.models import Contest, ContestStatus
 from fps.parser import FPSHelper, FPSParser
 from judge.dispatcher import SPJCompiler
@@ -35,7 +34,8 @@ from ..serializers import (CreateContestProblemSerializer, CompileSPJSerializer,
                            EditProblemSerializer, EditContestProblemSerializer, ProblemAdminSerializer,
                            TestCaseUploadForm, ContestProblemMakePublicSerializer, AddContestProblemSerializer,
                            ExportProblemSerializer, ExportProblemRequestSerialzier, UploadProblemForm,
-                           ImportProblemSerializer, FPSProblemSerializer, ProblemVisibilitySerializer)
+                           ImportProblemSerializer, FPSProblemSerializer, ProblemVisibilitySerializer,
+                           ContestProblemOrderSerializer)
 from ..utils import TEMPLATE_BASE, build_problem_template
 
 
@@ -213,32 +213,11 @@ class ProblemBase(APIView):
         data["languages"] = list(data["languages"])
 
 
-class ProblemIdDuplicateCheckAPI(APIView):
+class ProblemNextDisplayIdAPI(APIView):
 
-    def _check_edit_mode(self, _id, problem_id):
-        existing_problem = get_object_or_404(Problem, id=problem_id)
-        if existing_problem._id != _id:
-            duplicate_exists = Problem.objects.exclude(id=problem_id).filter(_id=_id).exists()
-            if duplicate_exists:
-                return self.error("Problem ID already exists")
-        return self.success("Valid Problem ID")
-
-    def _check_create_mode(self, _id):
-        if Problem.objects.filter(_id=_id).exists():
-            return self.error("Problem ID already exists")
-        return self.success("Valid Problem ID")
-
-    def post(self, request):
-
-        data = request.data
-        _id = data.get("_id")
-        problem_id = data.get("problem_id")
-        edit_status = data.get("edit_status", False)
-
-        if edit_status:
-            return self._check_edit_mode(_id, problem_id)
-        else:
-            return self._check_create_mode(_id)
+    @admin_role_required
+    def get(self, request):
+        return self.success(Problem.peek_next_display_id())
 
 
 class ProblemAPI(ProblemBase):
@@ -248,9 +227,6 @@ class ProblemAPI(ProblemBase):
     def post(self, request):
         data = request.data
 
-        if Problem.objects.filter(_id=data["_id"]).exists():
-            return self.error("Problem ID already exists")
-
         error_info = self.common_checks(request)
         if error_info:
             return self.error(error_info)
@@ -259,8 +235,6 @@ class ProblemAPI(ProblemBase):
         tags = data.pop("tags")
         data["created_by"] = request.user
         problem = Problem.objects.create(**data)
-        # problem._id = str(problem.id)
-        # problem.save()
 
         for item in tags:
             try:
@@ -307,10 +281,6 @@ class ProblemAPI(ProblemBase):
     def put(self, request):
         data = request.data
         problem_id = data.pop("id")
-
-        if Problem.objects.get(id=problem_id)._id != data["_id"] and Problem.objects.exclude(_id=data["_id"]).filter(
-                _id=data["_id"]).exists():
-            return "Problem ID already exists"
 
         try:
             problem = Problem.objects.get(id=problem_id)
@@ -370,13 +340,6 @@ class ContestProblemAPI(ProblemBase):
         if data["rule_type"] != contest.rule_type:
             return self.error("Invalid rule type")
 
-        _id = data["_id"]
-        if not _id:
-            return self.error("Display ID is required")
-
-        if Problem.objects.filter(_id=_id, contest=contest).exists():
-            return self.error("Duplicate Display id")
-
         error_info = self.common_checks(request)
         if error_info:
             return self.error(error_info)
@@ -414,13 +377,15 @@ class ContestProblemAPI(ProblemBase):
             ensure_created_by(contest, user)
         except Contest.DoesNotExist:
             return self.error("Contest does not exist")
-        problems = Problem.objects.filter(contest=contest).order_by("-create_time")
+        problems = Problem.in_contest_order(contest).select_related("created_by__userprofile").prefetch_related(
+            "tags", "solved_by")
         if user.is_admin():
             problems = problems.filter(contest__created_by=user)
         keyword = request.GET.get("keyword")
         if keyword:
             problems = problems.filter(title__contains=keyword)
-        return self.success(self.paginate_data(request, problems, ProblemAdminSerializer))
+        results = ProblemAdminSerializer(problems, many=True).data
+        return self.success({"results": results, "total": len(results)})
 
     @validate_serializer(EditContestProblemSerializer)
     def put(self, request):
@@ -443,12 +408,6 @@ class ContestProblemAPI(ProblemBase):
         except Problem.DoesNotExist:
             return self.error("Problem does not exist")
 
-        _id = data["_id"]
-        if not _id:
-            return self.error("Display ID is required")
-        if Problem.objects.exclude(id=problem_id).filter(_id=_id, contest=contest).exists():
-            return self.error("Display ID already exists")
-
         error_info = self.common_checks(request)
         if error_info:
             return self.error(error_info)
@@ -458,7 +417,7 @@ class ContestProblemAPI(ProblemBase):
 
         for k, v in data.items():
             setattr(problem, k, v)
-        problem.save()
+        problem.save(update_fields=list(data))
 
         problem.tags.remove(*problem.tags.all())
         for tag in tags:
@@ -478,12 +437,35 @@ class ContestProblemAPI(ProblemBase):
         except Problem.DoesNotExist:
             return self.error("Problem does not exists")
         ensure_created_by(problem.contest, request.user)
+        if problem.contest.status == ContestStatus.CONTEST_UNDERWAY:
+            return self.error("진행 중인 대회의 문제는 삭제할 수 없습니다. 대신 비활성화해 주세요.")
         if Submission.objects.filter(problem=problem).exists():
             return self.error("Can't delete the problem as it has submissions")
         # d = os.path.join(settings.TEST_CASE_DIR, problem.test_case_id)
         # if os.path.isdir(d):
         #    shutil.rmtree(d, ignore_errors=True)
         problem.delete()
+        return self.success()
+
+
+class ContestProblemOrderAPI(APIView):
+
+    @validate_serializer(ContestProblemOrderSerializer)
+    def put(self, request):
+        data = request.data
+        try:
+            contest = Contest.objects.get(id=data["contest_id"])
+        except Contest.DoesNotExist:
+            return self.error("Contest does not exist")
+        ensure_created_by(contest, request.user)
+
+        with transaction.atomic():
+            problems = Problem.objects.select_for_update().filter(contest=contest).order_by("id").only("id").in_bulk()
+            if sorted(data["problem_ids"]) != sorted(problems):
+                return self.error("문제 목록이 변경되었습니다. 새로고침 후 다시 시도해 주세요.")
+            for order, problem_id in enumerate(data["problem_ids"], 1):
+                problems[problem_id].contest_order = order
+            Problem.objects.bulk_update(problems.values(), ["contest_order"])
         return self.success()
 
 
@@ -510,39 +492,22 @@ class ImportContestProblemAPI(APIView):
             if from_contest.created_by != request.user:
                 return self.error("You don't have permission to import from this contest.")
 
-        source_problems = Problem.objects.filter(contest=from_contest).order_by('create_time')
+        source_problems = list(Problem.in_contest_order(from_contest))
 
         with transaction.atomic():
+            for lineage_id in sorted({problem.lineage_id for problem in source_problems}):
+                Problem.lock_lineage(lineage_id)
+            existing_lineages = {problem.lineage_id for problem in Problem.objects.filter(contest=to_contest)}
             for problem in source_problems:
-                # 이미 존재하는 문제는 건너띔 - _id로 판단
-                if Problem.objects.filter(contest=to_contest, _id=problem._id).exists():
+                if problem.lineage_id in existing_lineages:
                     continue
-
-                tags = problem.tags.all()
-
-                # 새로운 테스트케이스 디렉토리 복사
-                new_test_case_id = None
+                overrides = {"created_by": request.user}
                 if problem.test_case_id:
                     src_dir = os.path.join(settings.TEST_CASE_DIR, problem.test_case_id)
                     if os.path.isdir(src_dir):
-                        new_test_case_id = rand_str()
-                        dest_dir = os.path.join(settings.TEST_CASE_DIR, new_test_case_id)
-                        shutil.copytree(src_dir, dest_dir)
-
-                # PK를 None으로 설정하여 새 객체로 저장
-                problem.pk = None
-
-                problem.contest = to_contest
-                problem.is_public = False
-                problem.visible = True
-                if new_test_case_id:
-                    problem.test_case_id = new_test_case_id
-                problem.submission_number = 0
-                problem.accepted_number = 0
-                problem.statistic_info = {}
-                problem.created_by = request.user
-                problem.save()
-                problem.tags.set(tags)
+                        overrides["test_case_id"] = rand_str()
+                        shutil.copytree(src_dir, os.path.join(settings.TEST_CASE_DIR, overrides["test_case_id"]))
+                problem.copy_to(to_contest, visible=True, **overrides)
 
         return self.success()
 
@@ -582,29 +547,20 @@ class MakeContestProblemPublicAPIView(APIView):
     @validate_serializer(ContestProblemMakePublicSerializer)
     def post(self, request):
         data = request.data
-        display_id = data.get("display_id")
-        if Problem.objects.filter(_id=display_id, contest_id__isnull=True).exists():
-            return self.error("Duplicate display ID")
-
         try:
             problem = Problem.objects.get(id=data["id"])
         except Problem.DoesNotExist:
             return self.error("Problem does not exist")
 
-        if not problem.contest or problem.is_public:
+        if not problem.contest:
             return self.error("Already be a public problem")
-        problem.is_public = True
-        problem.save()
-        # https://docs.djangoproject.com/en/1.11/topics/db/queries/#copying-model-instances
-        tags = problem.tags.all()
-        problem.pk = None
-        problem.contest = None
-        problem._id = display_id
-        problem.visible = False
-        problem.submission_number = problem.accepted_number = 0
-        problem.statistic_info = {}
-        problem.save()
-        problem.tags.set(tags)
+        lineage_id = problem.lineage_id
+        with transaction.atomic():
+            Problem.lock_lineage(lineage_id)
+            published = Problem.lineage(lineage_id).filter(contest__isnull=True).first()
+            if published:
+                return self.error(f"이미 일반 문제 {published._id}번으로 올라가 있습니다.")
+            problem.copy_to(None, visible=False)
         return self.success()
 
 
@@ -621,19 +577,12 @@ class AddContestProblemAPI(APIView):
 
         if contest.status == ContestStatus.CONTEST_ENDED:
             return self.error("Contest has ended")
-        if Problem.objects.filter(contest=contest, _id=data["display_id"]).exists():
-            return self.error("Duplicate display id in this contest")
-
-        tags = problem.tags.all()
-        problem.pk = None
-        problem.contest = contest
-        problem.is_public = True
-        problem.visible = True
-        problem._id = request.data["display_id"]
-        problem.submission_number = problem.accepted_number = 0
-        problem.statistic_info = {}
-        problem.save()
-        problem.tags.set(tags)
+        lineage_id = problem.lineage_id
+        with transaction.atomic():
+            Problem.lock_lineage(lineage_id)
+            if Problem.lineage(lineage_id).filter(contest=contest).exists():
+                return self.error("이미 대회에 추가된 문제입니다.")
+            problem.copy_to(contest, visible=True)
         return self.success()
 
 
@@ -884,16 +833,6 @@ class ImportProblemAPI(CSRFExemptAPIView, TestCaseZipProcessor):
                     self.add_field_error(problem_dir, problem_info["title"], ("test_case_score", index, key),
                                          f"testcase 폴더에 {item[key]} 파일이 없습니다")
 
-    def check_display_id(self, problem_info, problem_dir, display_ids):
-        display_id = problem_info["display_id"]
-        if display_id in display_ids:
-            self.add_field_error(problem_dir, problem_info["title"], ("display_id",),
-                                 f"{display_ids[display_id]} 폴더의 문제와 Problem ID '{display_id}'가 겹칩니다")
-        elif Problem.objects.filter(_id=display_id).exists():
-            self.add_field_error(problem_dir, problem_info["title"], ("display_id",),
-                                 f"Problem ID '{display_id}'인 문제가 이미 있습니다")
-        display_ids.setdefault(display_id, problem_dir)
-
     def save_images(self, zip_file, problem_info, images):
         urls = {}
         for src, path in images.items():
@@ -947,7 +886,6 @@ class ImportProblemAPI(CSRFExemptAPIView, TestCaseZipProcessor):
 
         problems = []
         self.errors = []
-        display_ids = {}
         with zip_file:
             name_list = zip_file.namelist()
             if "problem.json" in name_list:
@@ -967,7 +905,7 @@ class ImportProblemAPI(CSRFExemptAPIView, TestCaseZipProcessor):
 
             with transaction.atomic():
                 for problem_dir in sorted(problem_dirs, key=natural_sort_key):
-                    problem = self.import_problem(request, zip_file, tmp_file, problem_dir, name_list, display_ids)
+                    problem = self.import_problem(request, zip_file, tmp_file, problem_dir, name_list)
                     if problem:
                         problems.append(problem)
                 if self.errors:
@@ -993,7 +931,7 @@ class ImportProblemAPI(CSRFExemptAPIView, TestCaseZipProcessor):
         return sorted((d for d in dirs if d and d not in problem_dirs
                        and not any(p.startswith(d + "/") for p in problem_dirs)), key=natural_sort_key)
 
-    def import_problem(self, request, zip_file, tmp_file, problem_dir, name_list, display_ids):
+    def import_problem(self, request, zip_file, tmp_file, problem_dir, name_list):
         try:
             with zip_file.open(f"{problem_dir}/problem.json") as f:
                 text = f.read().decode("utf-8-sig")
@@ -1024,14 +962,12 @@ class ImportProblemAPI(CSRFExemptAPIView, TestCaseZipProcessor):
             if item not in SysOptions.language_names:
                 self.add_field_error(problem_dir, title, ("template", item), f"지원하지 않는 언어입니다 ({item})")
 
-        problem_info["display_id"] = problem_info["display_id"][:24]
         for k, v in problem_info["template"].items():
             problem_info["template"][k] = build_problem_template(v["prepend"], v["template"], v["append"])
 
         test_cases = self.check_test_cases(problem_info, problem_dir, name_list)
         self.check_test_case_score(problem_info, problem_dir, test_cases)
         images = self.collect_images(problem_info, problem_dir, name_list)
-        self.check_display_id(problem_info, problem_dir, display_ids)
         if self.errors:
             return False
 
@@ -1045,7 +981,6 @@ class ImportProblemAPI(CSRFExemptAPIView, TestCaseZipProcessor):
         self.save_images(zip_file, problem_info, images)
 
         problem_obj = Problem.objects.create(
-            _id=problem_info["display_id"],
             title=problem_info["title"],
             description=problem_info["description"]["value"],
             input_description=problem_info["input_description"]["value"],
@@ -1097,7 +1032,6 @@ class FPSProblemImport(CSRFExemptAPIView):
             template[our_lang] = TEMPLATE_BASE.format(prepend.get(lang, ""), t["code"], append.get(lang, ""))
         spj = problem_data["spj"] is not None
         Problem.objects.create(
-            _id=f"fps-{rand_str(4)}",
             title=problem_data["title"],
             description=problem_data["description"],
             input_description=problem_data["input"],

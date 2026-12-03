@@ -1,4 +1,5 @@
-from django.db import models
+from django.db import connection, models, transaction
+from django.db.models import Max, Q
 from utils.models import JSONField
 from account.models import ProblemPermission, User
 from contest.models import Contest
@@ -77,12 +78,18 @@ def get_default_week_info():
     return {'submission': 0, 'accepted': 0, 'success_rate': 0.0, 'solver': []}
 
 
+LINEAGE_LOCK_NAMESPACE = 7301
+
+
 class Problem(models.Model):
     # display ID
-    _id = models.TextField(db_index=True)
+    _id = models.IntegerField(unique=True)
+    legacy_id = models.TextField(null=True)
+    origin_problem = models.ForeignKey(
+        "self", null=True, blank=True, db_constraint=False, on_delete=models.DO_NOTHING, related_name="+"
+    )
     contest = models.ForeignKey(Contest, null=True, on_delete=models.CASCADE)
-    # for contest problem
-    is_public = models.BooleanField(default=False)
+    contest_order = models.IntegerField(null=True)
     title = models.TextField()
     # HTML
     description = RichTextField()
@@ -142,8 +149,62 @@ class Problem(models.Model):
 
     class Meta:
         db_table = "problem"
-        unique_together = (("_id", "contest"),)
         ordering = ("create_time",)
+
+    @staticmethod
+    def peek_next_display_id():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT CASE WHEN is_called THEN last_value + 1 ELSE last_value END FROM problem_display_id_seq"
+            )
+            return cursor.fetchone()[0]
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            return super().save(*args, **kwargs)
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT nextval('problem_display_id_seq')")
+                self._id = cursor.fetchone()[0]
+            if self.contest_id and self.contest_order is None:
+                Contest.objects.select_for_update(no_key=True).get(pk=self.contest_id)
+                orders = Problem.objects.filter(contest_id=self.contest_id)
+                self.contest_order = (orders.aggregate(last=Max("contest_order"))["last"] or 0) + 1
+            super().save(*args, **kwargs)
+
+    @classmethod
+    def in_contest_order(cls, contest):
+        return cls.objects.filter(contest=contest).order_by("contest_order", "_id")
+
+    @property
+    def lineage_id(self):
+        return self.origin_problem_id or self.id
+
+    @classmethod
+    def lineage(cls, lineage_id):
+        return cls.objects.filter(Q(id=lineage_id) | Q(origin_problem_id=lineage_id))
+
+    @staticmethod
+    def lock_lineage(lineage_id):
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", [LINEAGE_LOCK_NAMESPACE, lineage_id])
+
+    def copy_to(self, contest, visible, **overrides):
+        tags = list(self.tags.all())
+        problem = Problem.objects.get(pk=self.pk)
+        problem.pk = None
+        problem.legacy_id = None
+        problem.origin_problem_id = self.lineage_id
+        problem.contest = contest
+        problem.contest_order = None
+        problem.visible = visible
+        problem.submission_number = problem.accepted_number = 0
+        problem.statistic_info = {}
+        for field, value in overrides.items():
+            setattr(problem, field, value)
+        problem.save()
+        problem.tags.set(tags)
+        return problem
 
     @classmethod
     def practice_problems_for(cls, user):

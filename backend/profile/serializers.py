@@ -35,7 +35,7 @@ class EditUserProfileSerializer(serializers.Serializer):
 
 class ProfileProblemSerializer(serializers.Serializer):
     submissionId = serializers.CharField()
-    id = serializers.CharField()
+    id = serializers.IntegerField()
     title = serializers.CharField()
     submitTime = serializers.DateTimeField()
     serviceDate = serializers.DateField()

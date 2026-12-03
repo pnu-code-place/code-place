@@ -58,7 +58,6 @@ class ProblemIOModeSerializer(serializers.Serializer):
 
 
 class CreateOrEditProblemSerializer(serializers.Serializer):
-    _id = serializers.CharField(max_length=32, allow_blank=True, allow_null=True)
     title = serializers.CharField(max_length=1024)
     description = serializers.CharField()
     input_description = serializers.CharField()
@@ -139,8 +138,8 @@ class ProblemSerializer(BaseProblemSerializer):
 
     class Meta:
         model = Problem
-        exclude = ("test_case_score", "test_case_id", "visible", "is_public", "spj_code", "spj_version",
-                   "spj_compile_ok")
+        exclude = ("test_case_score", "test_case_id", "visible", "spj_code", "spj_version",
+                   "spj_compile_ok", "origin_problem", "contest_order")
 
     def get_is_new(self, obj):
         # 생성 후 NEW_PROBLEM_DAYS(7일) 이내인 경우 신규 문제(True)로 판별
@@ -171,8 +170,9 @@ class ProblemSafeSerializer(BaseProblemSerializer):
 
     class Meta:
         model = Problem
-        exclude = ("test_case_score", "test_case_id", "visible", "is_public", "spj_code", "spj_version",
-                   "spj_compile_ok", "difficulty", "submission_number", "accepted_number", "statistic_info")
+        exclude = ("test_case_score", "test_case_id", "visible", "spj_code", "spj_version",
+                   "spj_compile_ok", "difficulty", "submission_number", "accepted_number", "statistic_info",
+                   "origin_problem", "contest_order")
 
     def get_mine_submission_state(self, obj):
         if not self.context:
@@ -187,7 +187,11 @@ class ProblemSafeSerializer(BaseProblemSerializer):
 
 class ContestProblemMakePublicSerializer(serializers.Serializer):
     id = serializers.IntegerField()
-    display_id = serializers.CharField(max_length=32)
+
+
+class ContestProblemOrderSerializer(serializers.Serializer):
+    contest_id = serializers.IntegerField()
+    problem_ids = serializers.ListField(child=serializers.IntegerField(), allow_empty=False)
 
 
 class ProblemVisibilitySerializer(serializers.Serializer):
@@ -262,7 +266,6 @@ class ExportProblemSerializer(serializers.ModelSerializer):
 class AddContestProblemSerializer(serializers.Serializer):
     contest_id = serializers.IntegerField()
     problem_id = serializers.IntegerField()
-    display_id = serializers.CharField()
 
 
 class ExportProblemRequestSerialzier(serializers.Serializer):
@@ -301,7 +304,7 @@ class AnswerSerializer(serializers.Serializer):
 
 
 class ImportProblemSerializer(serializers.Serializer):
-    display_id = serializers.CharField(max_length=128)
+    display_id = serializers.CharField(max_length=128, required=False, allow_blank=True, allow_null=True)
     title = serializers.CharField(max_length=128)
     description = FormatValueSerializer()
     input_description = FormatValueSerializer()
@@ -354,7 +357,7 @@ class RecommendBonusProblemSerializer(serializers.ModelSerializer):
 
 
 class MostDifficultProblemSerializer(serializers.ModelSerializer):
-    _id = serializers.CharField(max_length=128)
+    _id = serializers.IntegerField()
     tags = serializers.SerializerMethodField()
     title = serializers.CharField(max_length=128)
     field = serializers.IntegerField()

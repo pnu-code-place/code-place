@@ -162,13 +162,6 @@ export default {
   getMostDifficultProblem() {
     return ajax("problem/most_difficult_problem", "get")
   },
-  freshDisplayID(userID) {
-    return ajax("profile/fresh_display_id", "get", {
-      params: {
-        user_id: userID,
-      },
-    })
-  },
   twoFactorAuth(method, data) {
     return ajax("two_factor_auth", method, {
       data,
@@ -400,11 +393,9 @@ export default {
       },
     })
   },
-  getContestProblemList(contestId, query) {
-    const params = { contest_id: contestId }
-    if (query) params.query = query
+  getContestProblemList(contestId) {
     return ajax("contest/problem", "get", {
-      params: params,
+      params: { contest_id: contestId },
     })
   },
   getContestProblem(problemID, contestID) {
