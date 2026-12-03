@@ -19,7 +19,7 @@ from django.db.models import Q
 from django.http import StreamingHttpResponse, FileResponse
 from django.utils import translation
 
-from account.decorators import problem_permission_required, ensure_created_by
+from account.decorators import admin_role_required, problem_permission_required, ensure_created_by
 from contest.models import Contest, ContestStatus
 from fps.parser import FPSHelper, FPSParser
 from judge.dispatcher import SPJCompiler
@@ -214,7 +214,7 @@ class ProblemBase(APIView):
 
 class ProblemNextDisplayIdAPI(APIView):
 
-    @problem_permission_required
+    @admin_role_required
     def get(self, request):
         return self.success(Problem.peek_next_display_id())
 
@@ -473,8 +473,9 @@ class ImportContestProblemAPI(APIView):
         with transaction.atomic():
             for lineage_id in sorted({problem.lineage_id for problem in source_problems}):
                 Problem.lock_lineage(lineage_id)
+            existing_lineages = {problem.lineage_id for problem in Problem.objects.filter(contest=to_contest)}
             for problem in source_problems:
-                if Problem.lineage(problem.lineage_id).filter(contest=to_contest).exists():
+                if problem.lineage_id in existing_lineages:
                     continue
                 overrides = {"created_by": request.user}
                 if problem.test_case_id:

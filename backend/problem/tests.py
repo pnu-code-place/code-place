@@ -544,6 +544,14 @@ class ProblemAdminAPITest(APITestCase):
         self.assertEqual(created["_id"], expected)
         self.assertEqual(self.client.get(url).data["data"], expected + 1)
 
+    def test_next_display_id_is_available_to_admin_without_problem_permission(self):
+        url = self.reverse("problem_next_display_id_api")
+        user = self.create_admin(username="contest-admin")
+        User.objects.filter(pk=user.pk).update(problem_permission=ProblemPermission.NONE)
+        self.assertSuccess(self.client.get(url))
+        User.objects.filter(pk=user.pk).update(admin_type=AdminType.REGULAR_USER)
+        self.assertEqual(self.client.get(url).status_code, 403)
+
     def test_spj(self):
         data = copy.deepcopy(self.data)
         data["spj"] = True
@@ -2077,6 +2085,15 @@ class ProblemLineageCopyTest(ProblemCreateTestBase):
         self.assertSuccess(self._import(self.contest_1, self.contest_2))
         copies = Problem.objects.exclude(pk__in=originals)
         self.assertEqual(list(copies.values_list("legacy_id", flat=True)), [None] * 4)
+
+    def test_import_copies_every_problem_of_same_lineage(self):
+        first = self._contest_problem(self.contest_1)
+        second = self._contest_problem(self.contest_1)
+        Problem.objects.filter(pk=second.pk).update(origin_problem_id=first.pk)
+        for _ in range(2):
+            self.assertSuccess(self._import(self.contest_1, self.contest_2))
+            origins = Problem.objects.filter(contest=self.contest_2).values_list("origin_problem_id", flat=True)
+            self.assertEqual(list(origins), [first.pk, first.pk])
 
     def test_reimport_skips_by_lineage(self):
         self._contest_problem(self.contest_1)
