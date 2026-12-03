@@ -1905,6 +1905,12 @@ class ContestProblemAdminTest(APITestCase):
         self.assertEqual(self._ordered_ids(), ids)
         self.assertEqual([Problem.objects.get(id=i).contest_order for i in ids], [1, 2, 3])
 
+    def test_contest_problem_list_is_not_paginated(self):
+        ids = self._create_problems(12)
+        resp = self.client.get(f"{self.url}?contest_id={self.contest['id']}&limit=5&offset=5")
+        self.assertEqual([problem["id"] for problem in resp.data["data"]["results"]], ids)
+        self.assertEqual(resp.data["data"]["total"], 12)
+
     def test_reorder_contest_problems(self):
         first, second, third = self._create_problems(3)
         self.assertSuccess(self._reorder([third, first, second]))

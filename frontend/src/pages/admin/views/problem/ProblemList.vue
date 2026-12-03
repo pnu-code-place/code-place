@@ -278,7 +278,6 @@ import ProblemPreview from "./ProblemPreview.vue"
 
 // A list of routers which need problems list
 const PROBLEM_LIST_ROUTES = ["problem-list", "contest-problem-list"]
-const MAX_CONTEST_PROBLEMS = 250
 
 export default {
   name: "ProblemList",
@@ -398,8 +397,8 @@ export default {
           : "getContestProblemList"
       console.log("this.routeName:", this.routeName)
       let params = {
-        limit: this.contestId ? MAX_CONTEST_PROBLEMS : this.pageSize,
-        offset: this.contestId ? 0 : (page - 1) * this.pageSize,
+        limit: this.pageSize,
+        offset: (page - 1) * this.pageSize,
         keyword: this.contestId ? "" : this.keyword,
         contest_id: this.contestId,
         source: this.contestId ? "" : this.sourceFilter,

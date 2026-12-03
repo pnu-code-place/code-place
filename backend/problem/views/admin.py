@@ -383,7 +383,8 @@ class ContestProblemAPI(ProblemBase):
         keyword = request.GET.get("keyword")
         if keyword:
             problems = problems.filter(title__contains=keyword)
-        return self.success(self.paginate_data(request, problems, ProblemAdminSerializer))
+        results = ProblemAdminSerializer(problems, many=True).data
+        return self.success({"results": results, "total": len(results)})
 
     @validate_serializer(EditContestProblemSerializer)
     def put(self, request):
