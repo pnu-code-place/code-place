@@ -2,7 +2,7 @@ from django.urls import re_path
 
 from ..views.admin import (ContestProblemAPI, ProblemAPI, TestCaseAPI, MakeContestProblemPublicAPIView, CompileSPJAPI,
                            AddContestProblemAPI, ExportProblemAPI, ImportProblemAPI, FPSProblemImport,
-                           ImportContestProblemAPI, ProblemVisibilityAPI,
+                           ImportContestProblemAPI, ProblemVisibilityAPI, ContestProblemOrderAPI,
                            BOJProblemHideAPI, ProblemNextDisplayIdAPI)
 from ..views.ai_hint_stats import AIHintStatsAPI
 
@@ -15,6 +15,7 @@ urlpatterns = [
     re_path(r"^problem/visibility/?$", ProblemVisibilityAPI.as_view(), name="problem_visibility_admin_api"),
     re_path(r"^problem/boj/hide/?$", BOJProblemHideAPI.as_view(), name="boj_problem_hide_admin_api"),
     re_path(r"^contest/problem/?$", ContestProblemAPI.as_view(), name="contest_problem_admin_api"),
+    re_path(r"^contest/problem/order/?$", ContestProblemOrderAPI.as_view(), name="contest_problem_order_admin_api"),
     re_path(r"^contest_problem/make_public/?$", MakeContestProblemPublicAPIView.as_view(), name="make_public_api"),
     re_path(r"^contest/add_problem_from_public/?$",
         AddContestProblemAPI.as_view(),

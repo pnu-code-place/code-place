@@ -1,5 +1,5 @@
-from django.db import connection, models
-from django.db.models import Q
+from django.db import connection, models, transaction
+from django.db.models import Max, Q
 from utils.models import JSONField
 from account.models import ProblemPermission, User
 from contest.models import Contest
@@ -89,6 +89,7 @@ class Problem(models.Model):
         "self", null=True, blank=True, db_constraint=False, on_delete=models.DO_NOTHING, related_name="+"
     )
     contest = models.ForeignKey(Contest, null=True, on_delete=models.CASCADE)
+    contest_order = models.IntegerField(null=True)
     title = models.TextField()
     # HTML
     description = RichTextField()
@@ -159,11 +160,21 @@ class Problem(models.Model):
             return cursor.fetchone()[0]
 
     def save(self, *args, **kwargs):
-        if self.pk is None:
+        if self.pk is not None:
+            return super().save(*args, **kwargs)
+        with transaction.atomic():
             with connection.cursor() as cursor:
                 cursor.execute("SELECT nextval('problem_display_id_seq')")
                 self._id = cursor.fetchone()[0]
-        super().save(*args, **kwargs)
+            if self.contest_id and self.contest_order is None:
+                Contest.objects.select_for_update(no_key=True).get(pk=self.contest_id)
+                orders = Problem.objects.filter(contest_id=self.contest_id)
+                self.contest_order = (orders.aggregate(last=Max("contest_order"))["last"] or 0) + 1
+            super().save(*args, **kwargs)
+
+    @classmethod
+    def in_contest_order(cls, contest):
+        return cls.objects.filter(contest=contest).order_by("contest_order", "_id")
 
     @property
     def lineage_id(self):
@@ -185,6 +196,7 @@ class Problem(models.Model):
         problem.legacy_id = None
         problem.origin_problem_id = self.lineage_id
         problem.contest = contest
+        problem.contest_order = None
         problem.visible = visible
         problem.submission_number = problem.accepted_number = 0
         problem.statistic_info = {}

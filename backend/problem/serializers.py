@@ -139,7 +139,7 @@ class ProblemSerializer(BaseProblemSerializer):
     class Meta:
         model = Problem
         exclude = ("test_case_score", "test_case_id", "visible", "spj_code", "spj_version",
-                   "spj_compile_ok", "origin_problem")
+                   "spj_compile_ok", "origin_problem", "contest_order")
 
     def get_is_new(self, obj):
         # 생성 후 NEW_PROBLEM_DAYS(7일) 이내인 경우 신규 문제(True)로 판별
@@ -172,7 +172,7 @@ class ProblemSafeSerializer(BaseProblemSerializer):
         model = Problem
         exclude = ("test_case_score", "test_case_id", "visible", "spj_code", "spj_version",
                    "spj_compile_ok", "difficulty", "submission_number", "accepted_number", "statistic_info",
-                   "origin_problem")
+                   "origin_problem", "contest_order")
 
     def get_mine_submission_state(self, obj):
         if not self.context:
@@ -187,6 +187,11 @@ class ProblemSafeSerializer(BaseProblemSerializer):
 
 class ContestProblemMakePublicSerializer(serializers.Serializer):
     id = serializers.IntegerField()
+
+
+class ContestProblemOrderSerializer(serializers.Serializer):
+    contest_id = serializers.IntegerField()
+    problem_ids = serializers.ListField(child=serializers.IntegerField(), allow_empty=False)
 
 
 class ProblemVisibilitySerializer(serializers.Serializer):

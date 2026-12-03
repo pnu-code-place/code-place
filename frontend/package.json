@@ -35,6 +35,7 @@
     "papaparse": "^5.5.3",
     "regenerator-runtime": "^0.14.1",
     "screenfull": "^3.3.2",
+    "sortablejs": "^1.10.2",
     "splitpanes": "^2.4.1",
     "tar-simditor": "^3.0.5",
     "tar-simditor-markdown": "^1.2.3",
