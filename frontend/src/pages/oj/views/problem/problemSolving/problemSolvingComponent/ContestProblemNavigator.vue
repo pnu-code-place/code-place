@@ -43,7 +43,9 @@
       :class="getProblemStatusClass(hoveredProblem)"
       :style="tooltipStyle"
     >
-      <span class="tooltip-title">{{ hoveredProblem.contest_label }}. {{ hoveredProblem.title }}</span>
+      <span class="tooltip-title"
+        >{{ hoveredProblem.contest_label }}. {{ hoveredProblem.title }}</span
+      >
       <span class="tooltip-status">
         {{ getProblemStatusText(hoveredProblem) }}
       </span>

@@ -169,9 +169,6 @@ export default {
         this.page = 1
       }
       this.routeName = this.$route.name
-      if (this.contestID) {
-        this.$store.dispatch("getContestProblems").catch(() => {})
-      }
       this.getSubmissions()
     },
     buildQuery() {

@@ -123,12 +123,10 @@ export default {
   methods: {
     getContestProblems() {
       this.problemLoadError = false
-      this.$store
-        .dispatch("getContestProblems")
-        .catch((err) => {
-          this.problemLoadError = true
-          console.error("Failed to fetch contest problems:", err)
-        })
+      this.$store.dispatch("getContestProblems").catch((err) => {
+        this.problemLoadError = true
+        console.error("Failed to fetch contest problems:", err)
+      })
     },
     goContestProblem(id) {
       this.$router.push({
@@ -175,15 +173,15 @@ export default {
     problems() {
       const query = this.keyword.trim().toLowerCase()
       if (!query) return this.allProblems
-      return this.allProblems.filter((problem) =>
-        [problem.contest_label, problem._id, problem.title, ...problem.tags]
-          .some((value) => String(value).toLowerCase().includes(query)),
+      return this.allProblems.filter(
+        (problem) =>
+          problem.contest_label.toLowerCase() === query ||
+          [problem.title, ...problem.tags].some((value) =>
+            value.toLowerCase().includes(query),
+          ),
       )
     },
-    ...mapGetters([
-      "contestRuleType",
-      "OIContestRealTimePermission",
-    ]),
+    ...mapGetters(["contestRuleType", "OIContestRealTimePermission"]),
     DIFFICULTY_MAP() {
       return DIFFICULTY_MAP
     },

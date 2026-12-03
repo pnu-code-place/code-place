@@ -434,8 +434,8 @@ export default defineComponent({
       if (!this.problem || !this.problem._id) return "\u00A0"
       const label = this.contestID
         ? this.contestProblemLabel(this.problem._id)
-        : null
-      return `${label || this.problem._id}. ${this.problem.title}`
+        : this.problem._id
+      return label ? `${label}. ${this.problem.title}` : this.problem.title
     },
     problemZoomStyle() {
       const scale = this.problemZoomPercent / 100
