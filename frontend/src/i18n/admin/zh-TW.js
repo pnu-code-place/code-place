@@ -197,6 +197,8 @@ export const m = {
   ImportAndExport_Import_FPS: "Import FPS Problems (beta)",
 
   // ProblemList.vue
+  ProblemList_Contest_Order: "Order",
+  ProblemList_Contest_Label: "Label",
   ProblemList_Title: "Title",
   ProblemList_Author: "Author",
   ProblemList_Create_Time: "Create Time",

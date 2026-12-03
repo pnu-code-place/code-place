@@ -34,7 +34,8 @@ from ..serializers import (CreateContestProblemSerializer, CompileSPJSerializer,
                            EditProblemSerializer, EditContestProblemSerializer, ProblemAdminSerializer,
                            TestCaseUploadForm, ContestProblemMakePublicSerializer, AddContestProblemSerializer,
                            ExportProblemSerializer, ExportProblemRequestSerialzier, UploadProblemForm,
-                           ImportProblemSerializer, FPSProblemSerializer, ProblemVisibilitySerializer)
+                           ImportProblemSerializer, FPSProblemSerializer, ProblemVisibilitySerializer,
+                           ContestProblemOrderSerializer)
 from ..utils import TEMPLATE_BASE, build_problem_template
 
 
@@ -376,7 +377,7 @@ class ContestProblemAPI(ProblemBase):
             ensure_created_by(contest, user)
         except Contest.DoesNotExist:
             return self.error("Contest does not exist")
-        problems = Problem.objects.filter(contest=contest).order_by("-create_time")
+        problems = Problem.in_contest_order(contest)
         if user.is_admin():
             problems = problems.filter(contest__created_by=user)
         keyword = request.GET.get("keyword")
@@ -445,6 +446,27 @@ class ContestProblemAPI(ProblemBase):
         return self.success()
 
 
+class ContestProblemOrderAPI(APIView):
+
+    @validate_serializer(ContestProblemOrderSerializer)
+    def put(self, request):
+        data = request.data
+        try:
+            contest = Contest.objects.get(id=data["contest_id"])
+        except Contest.DoesNotExist:
+            return self.error("Contest does not exist")
+        ensure_created_by(contest, request.user)
+
+        with transaction.atomic():
+            problems = Problem.objects.select_for_update().filter(contest=contest).order_by("id").only("id").in_bulk()
+            if sorted(data["problem_ids"]) != sorted(problems):
+                return self.error("문제 목록이 변경되었습니다. 새로고침 후 다시 시도해 주세요.")
+            for order, problem_id in enumerate(data["problem_ids"], 1):
+                problems[problem_id].contest_order = order
+            Problem.objects.bulk_update(problems.values(), ["contest_order"])
+        return self.success()
+
+
 class ImportContestProblemAPI(APIView):
 
     def post(self, request):
@@ -468,7 +490,7 @@ class ImportContestProblemAPI(APIView):
             if from_contest.created_by != request.user:
                 return self.error("You don't have permission to import from this contest.")
 
-        source_problems = list(Problem.objects.filter(contest=from_contest).order_by("create_time"))
+        source_problems = list(Problem.in_contest_order(from_contest))
 
         with transaction.atomic():
             for lineage_id in sorted({problem.lineage_id for problem in source_problems}):

@@ -46,12 +46,32 @@
         v-loading="loading"
         element-loading-text="loading"
         ref="table"
+        row-key="id"
         :data="problemList"
         @row-dblclick="handleDblclick"
         @selection-change="(rows) => (selectedProblems = rows)"
         style="width: 100%"
       >
         <el-table-column v-if="!contestId" type="selection" width="55">
+        </el-table-column>
+        <el-table-column
+          v-if="contestId"
+          key="contest-order"
+          width="70"
+          :label="$t('m.ProblemList_Contest_Order')"
+        >
+          <i
+            class="el-icon-fa-bars drag-handle"
+            :class="{ disabled: !canReorder }"
+          ></i>
+        </el-table-column>
+        <el-table-column
+          v-if="contestId"
+          key="contest-label"
+          width="100"
+          prop="label"
+          :label="$t('m.ProblemList_Contest_Label')"
+        >
         </el-table-column>
         <el-table-column width="100" prop="_id" :label="$t('m.Display_ID')">
         </el-table-column>
@@ -179,6 +199,7 @@
           >{{ $t("m.Button_Add_From_Contest") }}
         </el-button>
         <el-pagination
+          v-if="!contestId"
           class="page"
           layout="prev, pager, next"
           @current-change="currentChange"
@@ -247,14 +268,17 @@
 </template>
 
 <script>
+import Sortable from "sortablejs"
 import api from "../../api.js"
 import utils from "@/utils/utils"
+import { getContestProblemLabel } from "@/utils/contestProblemLabels"
 import AddProblemComponent from "./AddPublicProblem.vue"
 import ImportFromContest from "./ImportFromContest.vue"
 import ProblemPreview from "./ProblemPreview.vue"
 
 // A list of routers which need problems list
 const PROBLEM_LIST_ROUTES = ["problem-list", "contest-problem-list"]
+const MAX_CONTEST_PROBLEMS = 250
 
 export default {
   name: "ProblemList",
@@ -291,8 +315,53 @@ export default {
     this.routeName = this.$route.name
     this.contestId = this.$route.params.contestId
     this.getProblemList(this.currentPage)
+    this.sortable = Sortable.create(
+      this.$refs.table.$el.querySelector(".el-table__body-wrapper tbody"),
+      {
+        handle: ".drag-handle",
+        animation: 150,
+        disabled: !this.canReorder,
+        onEnd: this.handleDragEnd,
+      },
+    )
+  },
+  beforeDestroy() {
+    this.sortable.destroy()
+  },
+  computed: {
+    canReorder() {
+      return Boolean(this.contestId) && !this.keyword.trim()
+    },
   },
   methods: {
+    setContestProblems(problems) {
+      let visibleCount = 0
+      const keyword = this.keyword.trim().toLowerCase()
+      this.problemList = problems
+        .map((problem) => ({
+          ...problem,
+          label: problem.visible ? getContestProblemLabel(++visibleCount) : "-",
+        }))
+        .filter((problem) => problem.title.toLowerCase().includes(keyword))
+    },
+    handleDragEnd({ item, oldIndex, newIndex }) {
+      if (oldIndex === newIndex) return
+      const tbody = item.parentNode
+      tbody.removeChild(item)
+      tbody.insertBefore(item, tbody.children[oldIndex] || null)
+
+      const problems = [...this.problemList]
+      problems.splice(newIndex, 0, ...problems.splice(oldIndex, 1))
+      this.setContestProblems(problems)
+      this.loading = true
+      api
+        .reorderContestProblems({
+          contest_id: this.contestId,
+          problem_ids: problems.map((problem) => problem.id),
+        })
+        .catch(() => {})
+        .then(() => this.getProblemList())
+    },
     handleDblclick(row) {
       row.isEditing = true
     },
@@ -329,9 +398,9 @@ export default {
           : "getContestProblemList"
       console.log("this.routeName:", this.routeName)
       let params = {
-        limit: this.pageSize,
-        offset: (page - 1) * this.pageSize,
-        keyword: this.keyword,
+        limit: this.contestId ? MAX_CONTEST_PROBLEMS : this.pageSize,
+        offset: this.contestId ? 0 : (page - 1) * this.pageSize,
+        keyword: this.contestId ? "" : this.keyword,
         contest_id: this.contestId,
         source: this.contestId ? "" : this.sourceFilter,
         visible: this.contestId ? "" : this.visibleFilter,
@@ -343,7 +412,11 @@ export default {
           for (let problem of res.data.data.results) {
             problem.isEditing = false
           }
-          this.problemList = res.data.data.results
+          if (this.contestId) {
+            this.setContestProblems(res.data.data.results)
+          } else {
+            this.problemList = res.data.data.results
+          }
         },
         (res) => {
           this.loading = false
@@ -504,6 +577,9 @@ export default {
     keyword() {
       this.currentChange(1)
     },
+    canReorder(value) {
+      this.sortable.option("disabled", !value)
+    },
   },
 }
 </script>
@@ -512,5 +588,13 @@ export default {
 .filter-col {
   flex: 0 0 120px;
   margin-right: 15px;
+}
+.drag-handle {
+  color: #868991;
+  cursor: grab;
+  &.disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+  }
 }
 </style>

@@ -251,6 +251,8 @@ export const m = {
   ImportAndExport_Import_FPS: "FPS 문제 가져오기 (beta)",
 
   // ProblemList.vue
+  ProblemList_Contest_Order: "순서",
+  ProblemList_Contest_Label: "대회 번호",
   ProblemList_Title: "문제명",
   ProblemList_Author: "작성자",
   ProblemList_Create_Time: "생성일",
