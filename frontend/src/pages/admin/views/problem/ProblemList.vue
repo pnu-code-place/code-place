@@ -354,18 +354,21 @@ export default {
       problems.splice(newIndex, 0, ...problems.splice(oldIndex, 1))
       this.setContestProblems(problems)
       this.loading = true
-      this.confirmReorder()
+      const contestId = this.contestId
+      this.confirmReorder(contestId)
         .then(() =>
           api.reorderContestProblems({
-            contest_id: this.contestId,
+            contest_id: contestId,
             problem_ids: problems.map((problem) => problem.id),
           }),
         )
         .catch(() => {})
-        .then(() => this.getProblemList())
+        .then(() => {
+          if (this.contestId === contestId) this.getProblemList()
+        })
     },
-    confirmReorder() {
-      return api.getContest(this.contestId).then((res) => {
+    confirmReorder(contestId) {
+      return api.getContest(contestId).then((res) => {
         if (res.data.data.status !== CONTEST_STATUS.UNDERWAY) return
         return this.$confirm(
           this.$t("m.ProblemList_Reorder_Content"),
