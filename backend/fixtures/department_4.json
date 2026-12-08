@@ -27,7 +27,7 @@
     "model": "school.department",
     "pk": 33,
     "fields": {
-      "department_name": "화공생명·환경공학부-화공생명공학전공",
+      "department_name": "화공생명공학과",
       "college_id": 4
     }
   },
@@ -35,7 +35,7 @@
     "model": "school.department",
     "pk": 34,
     "fields": {
-      "department_name": "화공생명·환경공학부-환경공학전공",
+      "department_name": "환경공학과",
       "college_id": 4
     }
   },
@@ -124,6 +124,62 @@
     "pk": 45,
     "fields": {
       "department_name": "사회기반시스템공학과",
+      "college_id": 4
+    }
+  },
+  {
+    "model": "school.department",
+    "pk": 104,
+    "fields": {
+      "department_name": "미래도시건축환경융합전공",
+      "college_id": 4
+    }
+  },
+  {
+    "model": "school.department",
+    "pk": 105,
+    "fields": {
+      "department_name": "첨단IT자율전공",
+      "college_id": 4
+    }
+  },
+  {
+    "model": "school.department",
+    "pk": 106,
+    "fields": {
+      "department_name": "첨단모빌리티자율전공",
+      "college_id": 4
+    }
+  },
+  {
+    "model": "school.department",
+    "pk": 107,
+    "fields": {
+      "department_name": "첨단소재자율전공",
+      "college_id": 4
+    }
+  },
+  {
+    "model": "school.department",
+    "pk": 108,
+    "fields": {
+      "department_name": "스마트시티전공",
+      "college_id": 4
+    }
+  },
+  {
+    "model": "school.department",
+    "pk": 109,
+    "fields": {
+      "department_name": "X-모빌리티융합학부",
+      "college_id": 4
+    }
+  },
+  {
+    "model": "school.department",
+    "pk": 110,
+    "fields": {
+      "department_name": "스마트가전공학과",
       "college_id": 4
     }
   }
