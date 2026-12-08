@@ -1,0 +1,66 @@
+[
+  {
+    "model": "school.department",
+    "pk": 114,
+    "fields": {
+      "department_name": "자유전공학부",
+      "college_id": 17
+    }
+  },
+  {
+    "model": "school.department",
+    "pk": 115,
+    "fields": {
+      "department_name": "첨단융합학부-미래에너지전공",
+      "college_id": 17
+    }
+  },
+  {
+    "model": "school.department",
+    "pk": 116,
+    "fields": {
+      "department_name": "첨단융합학부-나노소자첨단제조전공",
+      "college_id": 17
+    }
+  },
+  {
+    "model": "school.department",
+    "pk": 117,
+    "fields": {
+      "department_name": "첨단융합학부-광메카트로닉스공학전공",
+      "college_id": 17
+    }
+  },
+  {
+    "model": "school.department",
+    "pk": 118,
+    "fields": {
+      "department_name": "첨단융합학부-AI융합계산과학전공",
+      "college_id": 17
+    }
+  },
+  {
+    "model": "school.department",
+    "pk": 119,
+    "fields": {
+      "department_name": "응용생명융합학부-그린바이오과학전공",
+      "college_id": 17
+    }
+  },
+  {
+    "model": "school.department",
+    "pk": 120,
+    "fields": {
+      "department_name": "응용생명융합학부-생명자원시스템공학전공",
+      "college_id": 17
+    }
+  },
+  {
+    "model": "school.department",
+    "pk": 121,
+    "fields": {
+      "department_name": "글로벌자유전공학부",
+      "college_id": 17
+    }
+  }
+]
