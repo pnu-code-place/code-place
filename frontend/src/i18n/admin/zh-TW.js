@@ -180,7 +180,6 @@ export const m = {
   Contest_Problem_List: "대회 문제 목록",
 
   // AddPublicProblem.vue
-  AddProblem_Table_ID: "ID",
   AddProblem_Table_DisplayId: "Display ID",
   AddProblem_Table_Title: "Title",
   AddProblem_Table_Option: "Option",
@@ -189,7 +188,6 @@ export const m = {
 
   // ImportAndExport.vue
   ImportAndExport_Export_Title: "Export Problems (beta)",
-  ImportAndExport_ID: "ID",
   ImportAndExport_Display_ID: "DisplayId",
   ImportAndExport_Title: "Title",
   ImportAndExport_Author: "Author",
@@ -199,7 +197,8 @@ export const m = {
   ImportAndExport_Import_FPS: "Import FPS Problems (beta)",
 
   // ProblemList.vue
-  ProblemList_ID: "ID",
+  ProblemList_Contest_Order: "Order",
+  ProblemList_Contest_Label: "Label",
   ProblemList_Title: "Title",
   ProblemList_Author: "Author",
   ProblemList_Create_Time: "Create Time",
@@ -209,6 +208,9 @@ export const m = {
   ProblemList_Delete_Problem_Title: "Delete Problem",
   ProblemList_Delete_Problem_Content:
     "Sure to delete this problem? The associated submissions will be deleted as well.",
+  ProblemList_Reorder_Title: "Contest in progress",
+  ProblemList_Reorder_Content:
+    "The contest is in progress. Reordering also changes the problem letters (A, B, C) shown to participants. Continue?",
   ProblemList_Visible_Problem_Title: "confirm",
   ProblemList_Visible_Problem_Content:
     "Please input display id for the public problem",

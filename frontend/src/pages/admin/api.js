@@ -277,10 +277,8 @@ export default {
       data,
     })
   },
-  checkDuplicateProblemId(data) {
-    return ajax("admin/problem/check_duplicate_id", "post", {
-      data,
-    })
+  getNextProblemDisplayId() {
+    return ajax("admin/problem/next_display_id", "get")
   },
   createProblem(data) {
     return ajax("admin/problem", "post", {
@@ -343,6 +341,11 @@ export default {
   },
   editContestProblem(data) {
     return ajax("admin/contest/problem", "put", {
+      data,
+    })
+  },
+  reorderContestProblems(data) {
+    return ajax("admin/contest/problem/order", "put", {
       data,
     })
   },

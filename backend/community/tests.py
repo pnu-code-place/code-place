@@ -29,7 +29,6 @@ class CommunityAPITest(APITestCase):
         # 테스트 데이터 생성
         self.problem = ProblemCreateTestBase.create_problem_with_custom_field(
             self.admin,
-            _id="PROB001",
             title="Test Problem",
             description="Description",
         )

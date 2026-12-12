@@ -23,6 +23,7 @@ from ..ai_assistant import chat_hint, stage_hint
 from ..ai_assistant.client import LLMHintError
 from ..ai_assistant.messages import AIHintMessage
 from ..models import (AIHintMode, Problem, ProblemRuleType, ProblemTag, ProblemAIHintLog)
+from ..utils import to_display_id
 from ..serializers import (MostDifficultProblemSerializer, ProblemSafeSerializer, ProblemSerializer, ProblemPublicListSerializer,
                            RecommendBonusProblemSerializer, TagSerializer, AIHintLogSerializer)
 from ..tasks import update_weekly_stats
@@ -140,7 +141,7 @@ class ProblemAPI(APIView):
                 return self.error("Please login first", err="permission-denied", status=401)
             try:
                 problem = Problem.objects.select_related("created_by") \
-                    .get(_id=problem_id, contest_id__isnull=True, visible=True)
+                    .get(_id=to_display_id(problem_id), contest_id__isnull=True, visible=True)
                 problem_data = ProblemSerializer(problem).data
                 self._add_problem_status(request, problem_data)
                 problem_data["allow_paste"] = True    # 기본 문제는 복사 붙여넣기 허용
@@ -387,7 +388,7 @@ class ProblemLLMHintAPI(APIView):
                 scope=scope,
             )
         try:
-            problem = Problem.objects.get(_id=problem_id, contest_id=contest_id, visible=True)
+            problem = Problem.objects.get(_id=to_display_id(problem_id), contest_id=contest_id, visible=True)
         except Problem.DoesNotExist:
             return self._error_response(AIHintMessage.PROBLEM_NOT_FOUND, metric_status="problem_not_found", scope=scope)
 
@@ -438,7 +439,7 @@ class ProblemLLMHintAPI(APIView):
         language = data.get("language") or None
 
         try:
-            problem = Problem.objects.get(_id=problem_id, contest_id__isnull=True, visible=True)
+            problem = Problem.objects.get(_id=to_display_id(problem_id), contest_id__isnull=True, visible=True)
         except Problem.DoesNotExist:
             return self._error_response(AIHintMessage.PROBLEM_NOT_FOUND, metric_status="problem_not_found", scope=scope)
 
@@ -576,7 +577,7 @@ class AIHintHistoryAPI(APIView):
             mode = AIHintMode.CHAT
 
         try:
-            problem = Problem.objects.get(_id=problem_id, visible=True, **problem_filter)
+            problem = Problem.objects.get(_id=to_display_id(problem_id), visible=True, **problem_filter)
         except Problem.DoesNotExist:
             return self.error("문제를 찾을 수 없습니다.")
 
@@ -621,7 +622,7 @@ class ContestProblemAPI(APIView):
         if problem_id:
             try:
                 problem = Problem.objects.select_related("created_by").get(
-                    _id=problem_id, contest=self.contest, visible=True)
+                    _id=to_display_id(problem_id), contest=self.contest, visible=True)
             except Problem.DoesNotExist:
                 return self.error("Problem does not exist.")
             if self.contest.problem_details_permission(request.user):
@@ -634,7 +635,7 @@ class ContestProblemAPI(APIView):
             problem_data["allow_paste"] = self.contest.allow_paste    # 대회의 복사 붙여넣기 허용 여부 반환
             return self.success(problem_data)
 
-        contest_problems = Problem.objects.select_related("created_by").filter(contest=self.contest, visible=True)
+        contest_problems = Problem.in_contest_order(self.contest).select_related("created_by").filter(visible=True)
 
         query = request.GET.get("query", "").strip()
         if query:
@@ -716,10 +717,10 @@ class RecommendProblemAPI(APIView):
         # 추천 난이도 임시 제외
         # difficulty = self.get_recommend_difficulty(user_score)
         # candidate_problems = Problem.objects.filter(
-        #     difficulty__in=difficulty, visible=True, contest__isnull=True).exclude(_id__in=user_solved_problem)
+        #     difficulty__in=difficulty, visible=True, contest__isnull=True).exclude(id__in=user_solved_problem)
 
         candidate_problems = Problem.objects.filter(
-            visible=True, contest__isnull=True).exclude(_id__in=user_solved_problem)
+            visible=True, contest__isnull=True).exclude(id__in=user_solved_problem)
         recommend_problems = random.sample(list(candidate_problems), min(3, len(candidate_problems)))
 
         return self.success({
@@ -739,7 +740,7 @@ class RecommendProblemAPI(APIView):
         if user_profile is None:
             return None
         solved_problems = user_profile.acm_problems_status.get("problems", {})
-        return [v['_id'] for k, v in solved_problems.items() if v['status'] == JudgeStatus.ACCEPTED]
+        return [int(k) for k, v in solved_problems.items() if k.isdigit() and v.get('status') == JudgeStatus.ACCEPTED]
 
     @staticmethod
     def get_recommend_difficulty(user_score):
@@ -774,7 +775,7 @@ class RecommendProblemAPI(APIView):
         Args:
             field_scores(List[Dict['name', 'score']): 사용자의 모든 영역에 대한 [영역이름, 점수] List, 점수로 오름차순 정렬
             difficulty(String): 추천할 문제의 난이도
-            user_solved_problems(List[String]): 사용자가 이미 푼 문제의 display_id List
+            user_solved_problems(List[int]): 사용자가 이미 푼 문제의 id List
         """
         recommend_problems = []
         for field_score in field_scores:
@@ -782,7 +783,7 @@ class RecommendProblemAPI(APIView):
             field_idx = ProblemField.strToInt[field_score['name']]
             candidate_problems = Problem.objects.filter(
                 field=field_idx, difficulty__in=difficulty, visible=True, contest__isnull=True) \
-                .exclude(_id__in=user_solved_problems)
+                .exclude(id__in=user_solved_problems)
             # 추천문제가 총 3개가 되도록 문제를 선택합니다.
             num_to_pick = min(3 - len(recommend_problems), len(candidate_problems))
             # 후보 문제 중 랜덤으로 recommend_problems에 추가합니다.

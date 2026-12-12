@@ -39,7 +39,7 @@
                 "
                 @click="goProblemPage(problem._id)"
               >
-                {{ problem._id }}
+                {{ problem.contest_label }}
               </a>
             </CustomTooltip>
           </th>
