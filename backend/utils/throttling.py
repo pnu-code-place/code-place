@@ -1,5 +1,10 @@
+import logging
 import time
 import pickle
+
+from django.core.cache import cache
+
+logger = logging.getLogger(__name__)
 
 
 class TokenBucket:
@@ -81,3 +86,23 @@ class TokenBucket:
                 return True, 0
             else:
                 return False, (num - cur_num) / self._fill_rate
+
+
+FAILURE_WINDOW_SEC = 10 * 60
+
+
+def failure_count(key):
+    # Redis 장애 시 로그인 등을 막지 않도록 0으로 본다
+    try:
+        return cache.get(key) or 0
+    except Exception:
+        logger.warning("failure counter unavailable", exc_info=True)
+        return 0
+
+
+def record_failure(key, window=FAILURE_WINDOW_SEC):
+    try:
+        if not cache.add(key, 1, timeout=window):
+            cache.incr(key)
+    except Exception:
+        logger.warning("failure counter unavailable", exc_info=True)

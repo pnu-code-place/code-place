@@ -7,6 +7,7 @@ from copy import deepcopy
 
 from django.contrib import auth
 from django.contrib.sessions.backends.cache import SessionStore as CacheOnlySessionStore
+from django.core.cache import cache
 from django.contrib.sessions.models import Session
 from django.db import DatabaseError
 from django.http.response import JsonResponse
@@ -29,6 +30,7 @@ from .middleware import (
     RequestLogMiddleware,
     SessionRecordMiddleware,
 )
+from .views.oj import LOGIN_MAX_FAILURES
 from .tasks import cleanup_expired_sessions, calculate_user_score_basis, calculate_user_score_fluctuation
 
 
@@ -231,6 +233,16 @@ class AdminRoleRequiredMiddlewareTest(SimpleTestCase):
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.data, {"error": "login-required", "data": "Please login in first"})
 
+    def test_admin_api_check_ignores_path_case(self):
+        middleware = AdminRoleRequiredMiddleware(lambda request: JsonResponse({"ok": True}))
+        request = self.factory.get("/api/Admin/problem")
+        request.user = mock.MagicMock()
+        request.user.is_authenticated = False
+
+        response = middleware(request)
+
+        self.assertEqual(response.status_code, 401)
+
 
 class PermissionDecoratorTest(APITestCase):
     """
@@ -359,6 +371,7 @@ class UserLoginAPITest(APITestCase):
         self.password = "test1234!"
         self.user = self.create_user(email=self.email, username=self.username, password=self.password, login=False)
         self.login_url = self.reverse("user_login_api")
+        cache.delete(f"login_failures:{self.email}")
 
     def test_login_with_correct_info(self):
         response = self.client.post(self.login_url, data={"username": self.email, "password": self.password})
@@ -385,6 +398,19 @@ class UserLoginAPITest(APITestCase):
         self.user.save()
         resp = self.client.post(self.login_url, data={"username": self.email, "password": self.password})
         self.assertDictEqual(resp.data, {"error": "error", "data": "Your account has been disabled"})
+
+    def test_login_locked_after_too_many_failures(self):
+        for _ in range(LOGIN_MAX_FAILURES):
+            self.client.post(self.login_url, data={"username": self.email.upper(), "password": "invalid_password"})
+
+        resp = self.client.post(self.login_url, data={"username": self.email, "password": self.password})
+        self.assertFailed(resp, "로그인 시도가 너무 많습니다. 10분 뒤에 다시 시도해 주세요.")
+        self.assertFalse(auth.get_user(self.client).is_authenticated)
+
+    def test_login_works_when_failure_counter_is_down(self):
+        with mock.patch("utils.throttling.cache.get", side_effect=ConnectionError("redis down")):
+            resp = self.client.post(self.login_url, data={"username": self.email, "password": self.password})
+        self.assertSuccess(resp)
 
 
 class CaptchaTest(APITestCase):

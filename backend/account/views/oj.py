@@ -26,6 +26,7 @@ from options.options import SysOptions
 from utils.api import APIView, validate_serializer, CSRFExemptAPIView
 from utils.captcha import Captcha
 from utils.shortcuts import rand_str, img2base64, datetime2str
+from utils.throttling import failure_count, record_failure
 from ..decorators import login_required, scheduler_only
 from ..models import User, UserProfile, AdminType, UserScore, UserSolved
 from ..serializers import (ApplyResetPasswordSerializer, ResetPasswordSerializer, UserChangePasswordSerializer,
@@ -112,6 +113,9 @@ class CheckTFARequiredAPI(APIView):
         return self.success({"result": result})
 
 
+LOGIN_MAX_FAILURES = 10
+
+
 class UserLoginAPI(APIView):
 
     @validate_serializer(UserLoginSerializer)
@@ -120,6 +124,9 @@ class UserLoginAPI(APIView):
         User login api
         """
         data = request.data
+        failure_key = f"login_failures:{data['username'].lower()}"
+        if failure_count(failure_key) >= LOGIN_MAX_FAILURES:
+            return self.error("로그인 시도가 너무 많습니다. 10분 뒤에 다시 시도해 주세요.")
         user = auth.authenticate(username=data["username"], password=data["password"])
         # None is returned if username or password is wrong
         if user:
@@ -137,8 +144,10 @@ class UserLoginAPI(APIView):
                 auth.login(request, user)
                 return self.success("Succeeded")
             else:
+                record_failure(failure_key)
                 return self.error("Invalid two factor verification code")
         else:
+            record_failure(failure_key)
             return self.error("Invalid username or password")
 
 

@@ -158,7 +158,7 @@ def add_session_key(sender, request, user, **kwargs):
 class AdminRoleRequiredMiddleware(MiddlewareMixin):
 
     def process_request(self, request):
-        path = request.path_info
+        path = request.path_info.lower()
         if path.startswith("/admin/") or path.startswith("/api/admin/"):
             if not (request.user.is_authenticated and request.user.is_admin_role()):
                 status = 401 if not request.user.is_authenticated else 403

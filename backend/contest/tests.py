@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from unittest import mock
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -22,6 +23,7 @@ from .rank_cache import (
     refresh_public_rank_cache,
 )
 from .serializers import ACMContestRankSerializer
+from .views.oj import CONTEST_PASSWORD_MAX_FAILURES
 
 DEFAULT_CONTEST_DATA = {
     "title": "test title",
@@ -178,6 +180,7 @@ class ContestAPITest(APITestCase):
         user = self.create_admin()
         self.contest = Contest.objects.create(created_by=user, **DEFAULT_CONTEST_DATA)
         self.url = self.reverse("contest_api") + "?id=" + str(self.contest.id)
+        cache.delete_pattern("contest_password_failures:*")
 
     def test_get_contest_list(self):
         url = self.reverse("contest_list_api")
@@ -197,6 +200,15 @@ class ContestAPITest(APITestCase):
 
         resp = self.client.post(url, {"contest_id": self.contest.id, "password": DEFAULT_CONTEST_DATA["password"]})
         self.assertSuccess(resp)
+
+    def test_contest_password_locked_after_too_many_failures(self):
+        self.create_user(email="test@test.com", username="test", password="test1234!")
+        url = self.reverse("contest_password_api")
+        for _ in range(CONTEST_PASSWORD_MAX_FAILURES):
+            self.client.post(url, {"contest_id": self.contest.id, "password": "error_password"})
+
+        resp = self.client.post(url, {"contest_id": self.contest.id, "password": DEFAULT_CONTEST_DATA["password"]})
+        self.assertFailed(resp, "비밀번호를 너무 많이 틀렸습니다. 10분 뒤에 다시 시도해 주세요.")
 
     def test_regular_user_access_contest(self):
         self.create_user(email="test@test.com", username="test", password="test1234!")
