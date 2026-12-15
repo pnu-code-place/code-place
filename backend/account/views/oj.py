@@ -21,7 +21,7 @@ from django.db import DatabaseError, transaction
 from contest.models import Contest
 from problem.models import Problem
 from school.models import College, Department
-from utils.constants import ContestRuleType, UNDEFINED_SMTP_USER
+from utils.constants import ContestRuleType, UNDEFINED_SMTP_USER, EMAIL_SUFFIX
 from options.options import SysOptions
 from utils.api import APIView, validate_serializer, CSRFExemptAPIView
 from utils.captcha import Captcha
@@ -33,6 +33,18 @@ from ..serializers import (ApplyResetPasswordSerializer, ResetPasswordSerializer
                            RankInfoSerializer, SSOSerializer)
 from ..serializers import TwoFactorAuthCodeSerializer
 from ..tasks import send_email_async
+
+
+EMAIL_VERIFIED_TTL_SEC = 60 * 30
+EMAIL_CODE_MAX_ATTEMPTS = 5
+
+
+def email_verified_key(email):
+    return f"email_verified:{email}"
+
+
+def email_code_attempts_key(email):
+    return f"email_code_attempts:{email}"
 
 
 def get_totp_auth(token):
@@ -173,7 +185,9 @@ class ApplyUserEmailValidCheckAPI(APIView):
         if not data.get("email"):
             return HttpResponseBadRequest("no email in body")
 
-        email = data["email"]
+        email = data["email"].lower()
+        if not email.endswith(EMAIL_SUFFIX):
+            return HttpResponseBadRequest("only pusan.ac.kr email is allowed")
 
         if User.objects.filter(email=email).exists():
             return HttpResponseBadRequest("email already exists")
@@ -181,6 +195,7 @@ class ApplyUserEmailValidCheckAPI(APIView):
         code = rand_str(6)
         # key: 이메일, value: 코드값(6자리), timeout=5분
         cache.set(email, code, timeout=60 * 5)
+        cache.delete(email_code_attempts_key(email))
 
         email_html = render_to_string("email_valid_email.html", {'code': code})
         send_email_async.apply_async(
@@ -204,7 +219,7 @@ class UserEmailValidCheckAPI(APIView):
         if not data.get('code'):
             return HttpResponseBadRequest('no code in request data')
 
-        email = data["email"]
+        email = data["email"].lower()
         code = data["code"]
 
         if not cache.get(email):
@@ -213,9 +228,17 @@ class UserEmailValidCheckAPI(APIView):
         valid_code = cache.get(email)
         if code == valid_code:
             cache.delete(email)
+            # 가입 API가 인증을 거쳤는지 확인할 수 있게 남겨 둔다
+            cache.set(email_verified_key(email), True, timeout=EMAIL_VERIFIED_TTL_SEC)
             print("code validation complete")
             return self.success('user email validation complete')
         else:
+            # 6자리 코드를 대입해 남의 학교 메일로 가입하지 못하게 몇 번 틀리면 코드를 버린다
+            attempts = (cache.get(email_code_attempts_key(email)) or 0) + 1
+            cache.set(email_code_attempts_key(email), attempts, timeout=60 * 5)
+            if attempts >= EMAIL_CODE_MAX_ATTEMPTS:
+                cache.delete(email)
+                cache.delete(email_code_attempts_key(email))
             return HttpResponseServerError("validation code mismatch")
 
 
@@ -246,6 +269,10 @@ class UserRegisterAPI(APIView):
         data["username"] = data["username"].lower()
         data["email"] = data["email"].lower()
 
+        # 화면을 거치지 않고 API를 직접 불러도 학교 메일 인증 없이는 가입할 수 없게 한다
+        if not data["email"].endswith(EMAIL_SUFFIX) or not cache.get(email_verified_key(data["email"])):
+            return self.error("웹메일 인증이 완료되지 않았습니다. 인증을 다시 진행해 주세요.")
+
         # 중복 체크
         if User.objects.filter(username=data["username"]).exists():
             return self.error("nickname already exists")
@@ -272,6 +299,7 @@ class UserRegisterAPI(APIView):
             user_score.save()
             user_solved = UserSolved.objects.create(user=user)
             user_solved.save()
+        cache.delete(email_verified_key(data["email"]))
         return self.success("Succeeded")
 
 

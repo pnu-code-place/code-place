@@ -7,6 +7,7 @@ from copy import deepcopy
 
 from django.contrib import auth
 from django.contrib.sessions.backends.cache import SessionStore as CacheOnlySessionStore
+from django.core.cache import cache
 from django.contrib.sessions.models import Session
 from django.db import DatabaseError
 from django.http.response import JsonResponse
@@ -22,6 +23,7 @@ from .models import AdminType, ProblemPermission, User
 from .decorators import login_required, scheduler_only
 from utils.session_backend import SessionStore
 
+from .views.oj import email_verified_key, email_code_attempts_key, EMAIL_CODE_MAX_ATTEMPTS
 from .middleware import (
     AdminRoleRequiredMiddleware,
     DURABLE_SESSION_MARKER,
@@ -402,12 +404,13 @@ class UserRegisterAPITest(CaptchaTest):
     def setUp(self):
         self.client = APIClient()
         self.register_url = self.reverse("user_register_api")
-        self.email = "test@test.com"
+        self.email = "test@pusan.ac.kr"
         self.username = "test"
         self.password = "test1234!"
         self.create_school_fixtures(1, "Test", 1, "Test")
+        cache.set(email_verified_key(self.email), True)
         self.data = {
-            "email": "test@test.com",
+            "email": "test@pusan.ac.kr",
             "password": "test1234!",
             "username": "test",
             "real_name": "realname",
@@ -438,16 +441,73 @@ class UserRegisterAPITest(CaptchaTest):
 
     def test_username_already_exists(self):
         self.test_register_with_correct_info()
+        cache.set(email_verified_key(self.email), True)
         self.data["username"] = "test"
         response = self.client.post(self.register_url, data=self.data)
         self.assertDictEqual(response.data, {"error": "error", "data": "nickname already exists"})
 
     def test_email_already_exists(self):
         self.test_register_with_correct_info()
+        cache.set(email_verified_key(self.email), True)
         self.data["username"] = "user_2"
-        self.data["email"] = "test@test.com"
         response = self.client.post(self.register_url, data=self.data)
         self.assertDictEqual(response.data, {"error": "error", "data": "email already exists"})
+
+    def test_register_without_email_verification(self):
+        cache.delete(email_verified_key(self.email))
+        response = self.client.post(self.register_url, data=self.data)
+        self.assertEqual(response.data["error"], "error")
+        self.assertFalse(User.objects.filter(username=self.username).exists())
+
+    def test_register_with_non_school_email(self):
+        cache.set(email_verified_key("qa@example.invalid"), True)
+        self.data["email"] = "qa@example.invalid"
+        response = self.client.post(self.register_url, data=self.data)
+        self.assertEqual(response.data["error"], "error")
+        self.assertFalse(User.objects.filter(username=self.username).exists())
+
+    def test_verification_is_used_once(self):
+        self.test_register_with_correct_info()
+        self.assertIsNone(cache.get(email_verified_key(self.email)))
+
+
+class UserEmailValidCheckAPITest(APITestCase):
+
+    def setUp(self):
+        self.apply_url = self.reverse("apply_user_email_valid_check")
+        self.check_url = self.reverse("user_email_valid_check")
+
+    @mock.patch("account.views.oj.send_email_async.apply_async")
+    def test_apply_rejects_non_school_email(self, apply_async):
+        response = self.client.post(self.apply_url, data={"email": "qa@example.invalid"})
+        self.assertEqual(response.status_code, 400)
+        apply_async.assert_not_called()
+
+    @mock.patch("account.views.oj.send_email_async.apply_async")
+    def test_correct_code_marks_email_verified(self, apply_async):
+        email = "Student@Pusan.ac.kr"
+        self.client.post(self.apply_url, data={"email": email})
+        code = cache.get(email.lower())
+        response = self.client.post(self.check_url, data={"email": email, "code": code})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(cache.get(email_verified_key(email.lower())))
+
+    def test_wrong_code_does_not_mark_email_verified(self):
+        email = "other@pusan.ac.kr"
+        cache.delete(email_verified_key(email))
+        cache.set(email, "abcdef")
+        self.client.post(self.check_url, data={"email": email, "code": "000000"})
+        self.assertIsNone(cache.get(email_verified_key(email)))
+
+    def test_code_is_discarded_after_too_many_wrong_attempts(self):
+        email = "brute@pusan.ac.kr"
+        cache.set(email, "abcdef")
+        cache.delete(email_code_attempts_key(email))
+        for _ in range(EMAIL_CODE_MAX_ATTEMPTS):
+            self.client.post(self.check_url, data={"email": email, "code": "000000"})
+        response = self.client.post(self.check_url, data={"email": email, "code": "abcdef"})
+        self.assertNotEqual(response.status_code, 200)
+        self.assertIsNone(cache.get(email_verified_key(email)))
 
 
 class SessionManagementAPITest(APITestCase):
