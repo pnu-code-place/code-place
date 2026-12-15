@@ -524,11 +524,10 @@ class ProblemLLMHintAPI(APIView):
             for chunk in make_stream():
                 full_text_chunks.append(chunk)
                 yield self._format_sse_event("chunk", {"text": chunk})
-            if self._persist_hint_log(hint_log, full_text_chunks):
-                self._record_outcome("success", scope)
-            else:
-                self._record_outcome("empty_response", scope)
-            yield self._format_sse_event("done", {"done": True})
+            saved = self._persist_hint_log(hint_log, full_text_chunks)
+            self._record_outcome("success" if saved else "empty_response", scope)
+            # GA4 이벤트와 DB 답변 기록을 잇기 위한 id
+            yield self._format_sse_event("done", {"done": True, "hint_log_id": hint_log.id if saved and hint_log else None})
         except LLMHintError as exc:
             logger.warning("Failed to stream LLM hint for problem %s: %s", problem_id, exc)
 

@@ -188,7 +188,7 @@
                 <button
                   class="ask-nudge-close"
                   :aria-label="$t('m.Problem_Ask_Nudge_Close')"
-                  @click="showAskNudge = false"
+                  @click="closeAskNudge"
                 >
                   ✕
                 </button>
@@ -692,10 +692,16 @@ export default {
         sp.updatePaneComponents()
       }
     },
+    // 대회 문제면 contest_id를 붙여 GA4 이벤트 전송
+    track(name, params = {}) {
+      trackEvent(name, {
+        problem_id: this.problemID,
+        ...(this.isContestProblem ? { contest_id: String(this.contestID) } : {}),
+        ...params,
+      })
+    },
     openAIAssistant() {
-      if (!this.isContestProblem) {
-        trackEvent("ai_assistant_open", { problem_id: this.problemID })
-      }
+      this.track("ai_assistant_open")
       this.syncLastPaneSizes()
       this.aiAssistantVisible = true
       this.paneSizes = this.computePaneSizes()
@@ -707,6 +713,7 @@ export default {
       })
     },
     closeAIAssistant() {
+      this.track("ai_assistant_close")
       this.syncLastPaneSizes()
       this.aiAssistantVisible = false
       this.paneSizes = this.computePaneSizes()
@@ -1056,7 +1063,12 @@ export default {
     check() {
       alert(this.code)
     },
+    closeAskNudge() {
+      this.track("ask_nudge_close")
+      this.showAskNudge = false
+    },
     goAsk() {
+      this.track("ask_nudge_click")
       this.leftPainActiveTab = "community"
       this.showAskNudge = false
     },
@@ -1119,6 +1131,8 @@ export default {
         // 如果之前的提交状态检查还没有停止,则停止,否则将会失去timeout的引用造成无限请求
         clearTimeout(this.refreshStatus)
       }
+      // 채점 중 다른 문제로 이동해도 제출한 문제로 기록
+      const submittedProblemId = this.problemID
       const checkStatus = () => {
         let id = this.submissionId
         api.getSubmission(id).then(
@@ -1132,6 +1146,14 @@ export default {
               this.lastSubmissionId = id
               // 통과(Accepted=0)하지 못한 결과면 질문 유도 넛지 표시 (대회에서는 질문 기능 자체가 없으므로 제외)
               this.showAskNudge = !this.isContestProblem && this.result.result !== 0
+              this.track("judge_result", {
+                problem_id: submittedProblemId,
+                language: this.result.language,
+                result: (JUDGE_STATUS[this.result.result] || {}).short,
+              })
+              if (this.showAskNudge) {
+                this.track("ask_nudge_show", { problem_id: submittedProblemId })
+              }
 
               if (this.result.result === 0 && !this.isContestProblem) {
                 this.notifyCodePlaceHub(this.result)
@@ -1156,11 +1178,11 @@ export default {
     },
     // 문제 화면을 열 때마다 첫 사용자 입력 1번만 보낸다
     onUserCodeInput() {
-      if (this.codeInputTracked || this.isContestProblem) {
+      if (this.codeInputTracked) {
         return
       }
       this.codeInputTracked = true
-      trackEvent("code_input_start", { problem_id: this.problemID })
+      this.track("code_input_start")
     },
     submitCode() {
       if (this.code.trim() === "") {
@@ -1184,16 +1206,13 @@ export default {
         this.statusVisible = true
         // 응답 전에 다른 문제로 이동해도 제출한 문제로 기록되도록 미리 저장
         const submittedProblemId = this.problemID
-        const isContestSubmission = this.isContestProblem
         api.submitCode(data).then(
           (res) => {
             this.submissionId = res.data.data && res.data.data.submission_id
-            if (!isContestSubmission) {
-              trackEvent("submit", {
-                problem_id: submittedProblemId,
-                language: data.language,
-              })
-            }
+            this.track("submit", {
+              problem_id: submittedProblemId,
+              language: data.language,
+            })
             // 定时检查状态
             this.submitting = false
             this.submissionExists = true
