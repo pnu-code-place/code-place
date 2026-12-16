@@ -23,7 +23,7 @@ from .models import AdminType, ProblemPermission, User
 from .decorators import login_required, scheduler_only
 from utils.session_backend import SessionStore
 
-from .views.oj import email_verified_key, email_code_attempts_key, EMAIL_CODE_MAX_ATTEMPTS
+from .views.oj import email_verified_key, email_code_attempts_key, email_code_key, email_code_cooldown_key, EMAIL_CODE_MAX_ATTEMPTS
 from .middleware import (
     AdminRoleRequiredMiddleware,
     DURABLE_SESSION_MARKER,
@@ -491,6 +491,11 @@ class UserRegisterAPITest(CaptchaTest):
         self.assertEqual(response.data["error"], "error")
         self.assertFalse(User.objects.filter(username=self.username).exists())
 
+    def test_email_case_variant_is_duplicate(self):
+        User.objects.create(username="kim", email="Test@pusan.ac.kr")
+        response = self.client.post(self.register_url, data=self.data)
+        self.assertDictEqual(response.data, {"error": "error", "data": "email already exists"})
+
     def test_verification_is_used_once(self):
         self.test_register_with_correct_info()
         self.assertIsNone(cache.get(email_verified_key(self.email)))
@@ -511,8 +516,9 @@ class UserEmailValidCheckAPITest(APITestCase):
     @mock.patch("account.views.oj.send_email_async.apply_async")
     def test_correct_code_marks_email_verified(self, apply_async):
         email = "Student@Pusan.ac.kr"
+        cache.delete(email_code_cooldown_key(email.lower()))
         self.client.post(self.apply_url, data={"email": email})
-        code = cache.get(email.lower())
+        code = cache.get(email_code_key(email.lower()))
         response = self.client.post(self.check_url, data={"email": email, "code": code})
         self.assertEqual(response.status_code, 200)
         self.assertTrue(cache.get(email_verified_key(email.lower())))
@@ -520,19 +526,41 @@ class UserEmailValidCheckAPITest(APITestCase):
     def test_wrong_code_does_not_mark_email_verified(self):
         email = "other@pusan.ac.kr"
         cache.delete(email_verified_key(email))
-        cache.set(email, "abcdef")
+        cache.set(email_code_key(email), "abcdef")
         self.client.post(self.check_url, data={"email": email, "code": "000000"})
         self.assertIsNone(cache.get(email_verified_key(email)))
 
     def test_code_is_discarded_after_too_many_wrong_attempts(self):
         email = "brute@pusan.ac.kr"
-        cache.set(email, "abcdef")
+        cache.set(email_code_key(email), "abcdef")
         cache.delete(email_code_attempts_key(email))
         for _ in range(EMAIL_CODE_MAX_ATTEMPTS):
             self.client.post(self.check_url, data={"email": email, "code": "000000"})
         response = self.client.post(self.check_url, data={"email": email, "code": "abcdef"})
         self.assertNotEqual(response.status_code, 200)
         self.assertIsNone(cache.get(email_verified_key(email)))
+
+    @mock.patch("account.views.oj.send_email_async.apply_async")
+    def test_apply_cannot_write_other_cache_keys(self, apply_async):
+        # 이메일 값이 캐시 키로 그대로 쓰이면 인증 플래그나 채점 대기열을 덮어쓸 수 있었다
+        victim = "victim@pusan.ac.kr"
+        cache.delete(email_verified_key(victim))
+        for raw in ["email_verified:" + victim, "email_code_attempts:" + victim, "waiting_queue", "1"]:
+            response = self.client.post(self.apply_url, data={"email": raw})
+            self.assertEqual(response.status_code, 400)
+        self.assertIsNone(cache.get(email_verified_key(victim)))
+        self.assertIsNone(cache.get("waiting_queue"))
+        apply_async.assert_not_called()
+
+    @mock.patch("account.views.oj.send_email_async.apply_async")
+    def test_apply_has_resend_cooldown(self, apply_async):
+        email = "cooldown@pusan.ac.kr"
+        cache.delete(email_code_cooldown_key(email))
+        first = self.client.post(self.apply_url, data={"email": email})
+        second = self.client.post(self.apply_url, data={"email": email})
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 400)
+        self.assertEqual(apply_async.call_count, 1)
 
 
 class SessionManagementAPITest(APITestCase):
