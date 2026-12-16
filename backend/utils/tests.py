@@ -28,6 +28,16 @@ class TokenBucketTest(SimpleTestCase):
 
         self.assertEqual(bucket._last_capacity, 7.0)
 
+    def test_rejects_pickled_objects_from_redis(self):
+        # 조작된 Redis 값으로 임의 객체가 만들어지면 안 된다
+        redis_conn = MagicMock()
+        redis_conn.hget.side_effect = [pickle.dumps(os.getcwd)]
+
+        bucket = TokenBucket("1", capacity=10, fill_rate=1, default_capacity=10, redis_conn=redis_conn)
+
+        with self.assertRaises(pickle.UnpicklingError):
+            bucket._last_capacity
+
     def test_reads_pickled_byte_values_from_django_redis_hash(self):
         redis_conn = MagicMock()
         redis_conn.hget.side_effect = [pickle.dumps(7.0)]
