@@ -538,3 +538,38 @@ class FileUploadAPITest(APITestCase):
         file = SimpleUploadedFile("page.html", b"<script>alert(1)</script>", content_type="text/html")
         resp = self.client.post(self.reverse("upload_file"), {"file": file})
         self.assertFalse(resp.json()["success"])
+
+
+class ActiveContentUploadTest(TestCase):
+    """업로드 파일은 사이트와 같은 도메인에서 서비스되므로 실행 가능한 형식은 막는다"""
+
+    def setUp(self):
+        from account.models import User, AdminType
+        self.admin = User.objects.create(username="admin", email="a@pusan.ac.kr", admin_type=AdminType.ADMIN)
+        self.client.force_login(self.admin)
+
+    def test_upload_file_rejects_svg_and_html(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        for name in ["x.svg", "x.HTML", "x.xhtml"]:
+            f = SimpleUploadedFile(name, b"<svg xmlns='http://www.w3.org/2000/svg'/>")
+            resp = self.client.post("/api/admin/upload_file", {"file": f})
+            self.assertFalse(resp.json()["success"], name)
+
+    def test_upload_file_accepts_pdf(self):
+        import tempfile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        with tempfile.TemporaryDirectory() as d, override_settings(UPLOAD_DIR=d):
+            resp = self.client.post("/api/admin/upload_file", {"file": SimpleUploadedFile("a.pdf", b"%PDF")})
+        self.assertTrue(resp.json()["success"])
+
+    def test_fps_save_image_skips_non_image(self):
+        import tempfile
+        from fps.parser import FPSHelper
+        problem = {"images": [{"src": "x.svg", "blob": b"<svg/>"}, {"src": "y.png", "blob": b"png"}],
+                   "description": '<embed src="x.svg"><img src="y.png">', "input": "", "output": ""}
+        with tempfile.TemporaryDirectory() as d:
+            result = FPSHelper().save_image(problem, d, "/public/upload")
+            saved = os.listdir(d)
+        self.assertEqual(len(saved), 1)
+        self.assertTrue(saved[0].endswith(".png"))
+        self.assertIn('src="x.svg"', result["description"])

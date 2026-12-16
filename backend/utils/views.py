@@ -8,6 +8,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+# 업로드 파일은 사이트와 같은 도메인에서 서비스되므로 브라우저가 문서나 스크립트로 실행할 수 있는 형식은 받지 않는다
 
 class SimditorImageUploadAPIView(CSRFExemptAPIView):
     request_parsers = ()
@@ -34,7 +35,10 @@ class SimditorImageUploadAPIView(CSRFExemptAPIView):
 
 
 # /public/upload는 사이트와 같은 주소에서 열리므로 브라우저가 스크립트로 실행하는 형식은 받지 않는다
-BLOCKED_FILE_SUFFIXES = {".html", ".htm", ".xhtml", ".shtml", ".svg", ".svgz", ".xml", ".xsl", ".js", ".mjs"}
+BLOCKED_FILE_SUFFIXES = {
+    ".html", ".htm", ".xhtml", ".shtml", ".mht", ".mhtml", ".svg", ".svgz",
+    ".xml", ".xsl", ".xslt", ".js", ".mjs", ".swf", ".hta",
+}
 
 
 class SimditorFileUploadAPIView(CSRFExemptAPIView):
