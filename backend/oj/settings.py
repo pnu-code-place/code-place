@@ -153,6 +153,9 @@ MIDDLEWARE = (
 
 if production_env:
     MIDDLEWARE = MIDDLEWARE + ('django.middleware.csrf.CsrfViewMiddleware',)
+    # 운영은 Traefik에서 HTTPS로만 서비스하므로 쿠키가 평문 HTTP로 나가지 않게 한다
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
 ROOT_URLCONF = 'oj.urls'
 
