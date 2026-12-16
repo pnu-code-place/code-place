@@ -33,6 +33,10 @@ class SimditorImageUploadAPIView(CSRFExemptAPIView):
         return self.response({"success": True, "msg": "Success", "file_path": f"{settings.UPLOAD_PREFIX}/{img_name}"})
 
 
+# /public/upload는 사이트와 같은 주소에서 열리므로 브라우저가 스크립트로 실행하는 형식은 받지 않는다
+BLOCKED_FILE_SUFFIXES = {".html", ".htm", ".xhtml", ".shtml", ".svg", ".svgz", ".xml", ".xsl", ".js", ".mjs"}
+
+
 class SimditorFileUploadAPIView(CSRFExemptAPIView):
     request_parsers = ()
 
@@ -44,6 +48,8 @@ class SimditorFileUploadAPIView(CSRFExemptAPIView):
             return self.response({"success": False, "msg": "Upload failed"})
 
         suffix = os.path.splitext(file.name)[-1].lower()
+        if suffix in BLOCKED_FILE_SUFFIXES:
+            return self.response({"success": False, "msg": "Unsupported file format"})
         file_name = rand_str(10) + suffix
         try:
             with open(os.path.join(settings.UPLOAD_DIR, file_name), "wb") as f:

@@ -493,10 +493,18 @@ class SessionManagementAPITest(APITestCase):
         self.assertSuccess(resp)
         data = resp.data["data"]
         self.assertEqual(len(data), 1)
+        self.assertNotIn("session_key", data[0])
+        self.assertNotIn(self.client.session.session_key, str(data))
 
     def test_delete_session_with_invalid_key(self):
-        resp = self.client.delete(self.url + "?session_key=aaaaaaaaaa")
-        self.assertDictEqual(resp.data, {"error": "error", "data": "Invalid session_key"})
+        resp = self.client.delete(self.url + "?session_id=aaaaaaaaaa")
+        self.assertDictEqual(resp.data, {"error": "error", "data": "Invalid session_id"})
+
+    def test_delete_session_by_id(self):
+        sid = self.client.get(self.url).data["data"][0]["session_id"]
+        resp = self.client.delete(self.url + f"?session_id={sid}")
+        self.assertSuccess(resp)
+        self.assertEqual(User.objects.get(username=self.username).session_keys, [])
 
 
 #

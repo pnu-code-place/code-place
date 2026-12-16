@@ -1,3 +1,4 @@
+import hashlib
 import os
 from datetime import datetime, timedelta, timezone as datetime_timezone
 from importlib import import_module
@@ -234,7 +235,7 @@ class NicknameValidCheckAPI(APIView):
         nickname = request.GET.get("nickname")
         if not nickname:
             return HttpResponseBadRequest('no nickname in request')
-        if User.objects.filter(username=nickname).exists():
+        if User.objects.filter(username=nickname.lower()).exists():
             return HttpResponseBadRequest('nickname already exists')
         return self.success("nickname validation complete")
 
@@ -362,6 +363,11 @@ class ResetPasswordAPI(APIView):
         return self.success("Succeeded")
 
 
+def session_id(session_key):
+    # 세션 키를 그대로 내려주면 XSS 한 번으로 남의 로그인 쿠키를 가져갈 수 있어 해시만 보낸다
+    return hashlib.sha256(session_key.encode()).hexdigest()[:16]
+
+
 class SessionManagementAPI(APIView):
 
     @login_required
@@ -389,7 +395,7 @@ class SessionManagementAPI(APIView):
             if isinstance(last_activity, (int, float)):
                 last_activity = datetime.fromtimestamp(last_activity, tz=datetime_timezone.utc)
             s["last_activity"] = datetime2str(last_activity) if isinstance(last_activity, datetime) else None
-            s["session_key"] = key
+            s["session_id"] = session_id(key)
             result.append(s)
         if modified:
             request.user.save()
@@ -397,16 +403,16 @@ class SessionManagementAPI(APIView):
 
     @login_required
     def delete(self, request):
-        session_key = request.GET.get("session_key")
-        if not session_key:
+        sid = request.GET.get("session_id")
+        if not sid:
             return self.error("Parameter Error")
+        session_key = next((key for key in request.user.session_keys if session_id(key) == sid), None)
+        if session_key is None:
+            return self.error("Invalid session_id")
         request.session.delete(session_key)
-        if session_key in request.user.session_keys:
-            request.user.session_keys.remove(session_key)
-            request.user.save()
-            return self.success("Succeeded")
-        else:
-            return self.error("Invalid session_key")
+        request.user.session_keys.remove(session_key)
+        request.user.save()
+        return self.success("Succeeded")
 
 
 class ProfileProblemDisplayIDRefreshAPI(APIView):

@@ -13,7 +13,9 @@ from utils.observability_context import get_request_id
 from utils.observability_metrics import CodePlaceCollector, record_judge_task_outcome
 from utils import observability_tracing
 from utils.testcase_cache import TestCaseCacheManager
-from utils.throttling import TokenBucket
+from utils.throttling import TokenBucket, failure_count
+from utils.api.tests import APITestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
 
 
 class TokenBucketTest(SimpleTestCase):
@@ -519,3 +521,20 @@ class TestTestCaseCacheManager(TestCase):
             self.assertTrue(mock_path_join.called)
             # 최소 2번은 호출되어야 함 (input, output 파일 경로)
             self.assertGreaterEqual(mock_path_join.call_count, 2)
+
+
+class FailureCountTest(SimpleTestCase):
+
+    def test_non_integer_value_counts_as_zero(self):
+        with patch("utils.throttling.cache.get", return_value="abcdef"):
+            self.assertEqual(failure_count("login_failures:x"), 0)
+
+
+class FileUploadAPITest(APITestCase):
+
+    def test_html_upload_is_rejected(self):
+        self.create_school_fixtures(college_id=1, college_name="Test", department_id=1, department_name="Test")
+        self.create_admin()
+        file = SimpleUploadedFile("page.html", b"<script>alert(1)</script>", content_type="text/html")
+        resp = self.client.post(self.reverse("upload_file"), {"file": file})
+        self.assertFalse(resp.json()["success"])

@@ -92,9 +92,9 @@ FAILURE_WINDOW_SEC = 10 * 60
 
 
 def failure_count(key):
-    # Redis 장애 시 로그인 등을 막지 않도록 0으로 본다
+    # Redis 장애나 잘못된 값이면 로그인 등을 막지 않도록 0으로 본다
     try:
-        return cache.get(key) or 0
+        return int(cache.get(key) or 0)
     except Exception:
         logger.warning("failure counter unavailable", exc_info=True)
         return 0

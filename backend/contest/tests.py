@@ -192,6 +192,11 @@ class ContestAPITest(APITestCase):
         resp = self.client.get(self.url)
         self.assertSuccess(resp)
 
+    def test_contest_creator_has_no_private_fields(self):
+        self.client.logout()
+        resp = self.client.get(self.url)
+        self.assertEqual(set(resp.data["data"]["created_by"]), {"id", "username", "avatar"})
+
     def test_regular_user_validate_contest_password(self):
         self.create_user(email="test@test.com", username="test", password="test1234!")
         url = self.reverse("contest_password_api")
