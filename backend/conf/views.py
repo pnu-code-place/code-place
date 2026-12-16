@@ -163,7 +163,8 @@ class JudgeServerHeartbeatAPI(CSRFExemptAPIView):
             server.memory_usage = data["memory"]
             server.cpu_usage = data["cpu"]
             server.service_url = data["service_url"]
-            server.ip = request.ip
+            # 채점 서버는 백엔드에 직접 붙으므로 조작 가능한 X-Real-IP 대신 실제 접속 주소를 쓴다
+            server.ip = request.META["REMOTE_ADDR"]
             server.last_heartbeat = timezone.now()
             server.save(
                 update_fields=["judger_version", "cpu_core", "memory_usage", "service_url", "ip", "last_heartbeat"])
