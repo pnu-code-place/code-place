@@ -5,6 +5,7 @@ import uuid
 from datetime import datetime, timezone as datetime_timezone
 
 from django.conf import settings
+from django.contrib import auth
 from django.contrib.auth import user_logged_in
 from django.db import connection
 from django.dispatch import receiver
@@ -107,6 +108,15 @@ class APITokenAuthMiddleware(MiddlewareMixin):
                 request.auth_method = "api_key"
             except User.DoesNotExist:
                 pass
+
+
+class DisabledUserLogoutMiddleware(MiddlewareMixin):
+    """비활성화된 계정은 남아 있는 세션으로도 더 쓰지 못하게 로그아웃시킨다"""
+
+    def process_request(self, request):
+        user = request.user
+        if user.is_authenticated and user.is_disabled:
+            auth.logout(request)
 
 
 class SessionRecordMiddleware(MiddlewareMixin):

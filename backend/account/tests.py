@@ -20,7 +20,7 @@ from utils.shortcuts import rand_str
 from options.options import SysOptions
 
 from .models import AdminType, ProblemPermission, User
-from .decorators import login_required, scheduler_only
+from .decorators import login_required, super_admin_required, scheduler_only
 from utils.session_backend import SessionStore
 
 from .views.oj import email_verified_key, email_code_attempts_key, email_code_key, email_code_cooldown_key, EMAIL_CODE_MAX_ATTEMPTS
@@ -275,7 +275,32 @@ class PermissionDecoratorTest(APITestCase):
         pass
 
     def test_super_admin_required(self):
-        pass
+        class TestAPIView(APIView):
+
+            @super_admin_required
+            def get(self, request):
+                return self.success("Success")
+
+        admin_request = mock.MagicMock()
+        admin_request.user.is_authenticated = True
+        admin_request.user.is_disabled = False
+        admin_request.user.is_super_admin.return_value = False
+        super_request = mock.MagicMock()
+        super_request.user.is_authenticated = True
+        super_request.user.is_disabled = False
+        super_request.user.is_super_admin.return_value = True
+
+        self.assertEqual(TestAPIView().get(super_request).status_code, 200)
+        self.assertEqual(TestAPIView().get(admin_request).status_code, 403)
+
+    def test_decorator_keeps_no_request_state(self):
+        # 데코레이터 객체는 스레드끼리 공유되므로 요청을 저장하면 다른 요청의 권한으로 검사될 수 있다
+        decorator = login_required(lambda view, request: "ok")
+        request = mock.MagicMock()
+        request.user.is_authenticated = True
+        request.user.is_disabled = False
+        self.assertEqual(decorator(None, request), "ok")
+        self.assertFalse(hasattr(decorator, "request"))
 
 
 class SchedulerOnlyDecoratorTest(APITestCase):
@@ -592,6 +617,14 @@ class SessionManagementAPITest(APITestCase):
         resp = self.client.delete(self.url + f"?session_id={sid}")
         self.assertSuccess(resp)
         self.assertEqual(User.objects.get(username=self.username).session_keys, [])
+
+    def test_disabled_user_session_is_logged_out(self):
+        User.objects.filter(username=self.username).update(is_disabled=True)
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.status_code, 401)
+        # 다시 활성화해도 이전 세션은 남아 있지 않다
+        User.objects.filter(username=self.username).update(is_disabled=False)
+        self.assertEqual(self.client.get(self.url).status_code, 401)
 
 
 #
