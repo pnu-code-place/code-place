@@ -125,6 +125,23 @@ class ContestAdminAPITest(APITestCase):
         self.assertTrue(contest.ai_assistant_enabled)
 
 
+class ContestOwnershipTest(APITestCase):
+    """다른 관리자가 만든 대회는 지울 수 없다"""
+
+    def setUp(self):
+        self.create_school_fixtures(college_id=1, college_name="Test", department_id=1, department_name="Test")
+        owner = self.create_admin(email="owner@pusan.ac.kr", username="owner", login=False)
+        self.contest = Contest.objects.create(created_by=owner, **{**DEFAULT_CONTEST_DATA,
+                                                                    "start_time": timezone.now() + timedelta(days=1),
+                                                                    "end_time": timezone.now() + timedelta(days=2)})
+        self.create_admin(email="other@pusan.ac.kr", username="other")
+        self.url = self.reverse("contest_admin_api")
+
+    def test_other_admin_cannot_delete_contest(self):
+        resp = self.client.delete(f"{self.url}?id={self.contest.id}")
+        self.assertFailed(resp)
+        self.assertTrue(Contest.objects.filter(id=self.contest.id).exists())
+
 class ContestAIAssistantMigrationTest(APITestCase):
     """데이터 마이그레이션: 기존 대회 ai_assistant_enabled 일괄 False 전환 검증."""
 
