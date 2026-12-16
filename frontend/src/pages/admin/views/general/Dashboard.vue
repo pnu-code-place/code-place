@@ -120,7 +120,7 @@
             <p>{{ $t("m.Details") }}:</p>
             <div class="release-body">
               <ul v-for="detail in release.details" :key="detail">
-                <li v-html="detail"></li>
+                <li>{{ detail }}</li>
               </ul>
             </div>
           </el-collapse-item>

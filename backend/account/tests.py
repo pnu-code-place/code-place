@@ -7,6 +7,7 @@ from copy import deepcopy
 
 from django.contrib import auth
 from django.contrib.sessions.backends.cache import SessionStore as CacheOnlySessionStore
+from django.core.cache import cache
 from django.contrib.sessions.models import Session
 from django.db import DatabaseError
 from django.http.response import JsonResponse
@@ -19,9 +20,10 @@ from utils.shortcuts import rand_str
 from options.options import SysOptions
 
 from .models import AdminType, ProblemPermission, User
-from .decorators import login_required, scheduler_only
+from .decorators import login_required, super_admin_required, scheduler_only
 from utils.session_backend import SessionStore
 
+from .views.oj import email_verified_key, email_code_attempts_key, email_code_key, email_code_cooldown_key, EMAIL_CODE_MAX_ATTEMPTS
 from .middleware import (
     AdminRoleRequiredMiddleware,
     DURABLE_SESSION_MARKER,
@@ -29,6 +31,7 @@ from .middleware import (
     RequestLogMiddleware,
     SessionRecordMiddleware,
 )
+from .views.oj import LOGIN_MAX_FAILURES
 from .tasks import cleanup_expired_sessions, calculate_user_score_basis, calculate_user_score_fluctuation
 
 
@@ -231,6 +234,16 @@ class AdminRoleRequiredMiddlewareTest(SimpleTestCase):
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.data, {"error": "login-required", "data": "Please login in first"})
 
+    def test_admin_api_check_ignores_path_case(self):
+        middleware = AdminRoleRequiredMiddleware(lambda request: JsonResponse({"ok": True}))
+        request = self.factory.get("/api/Admin/problem")
+        request.user = mock.MagicMock()
+        request.user.is_authenticated = False
+
+        response = middleware(request)
+
+        self.assertEqual(response.status_code, 401)
+
 
 class PermissionDecoratorTest(APITestCase):
     """
@@ -262,7 +275,32 @@ class PermissionDecoratorTest(APITestCase):
         pass
 
     def test_super_admin_required(self):
-        pass
+        class TestAPIView(APIView):
+
+            @super_admin_required
+            def get(self, request):
+                return self.success("Success")
+
+        admin_request = mock.MagicMock()
+        admin_request.user.is_authenticated = True
+        admin_request.user.is_disabled = False
+        admin_request.user.is_super_admin.return_value = False
+        super_request = mock.MagicMock()
+        super_request.user.is_authenticated = True
+        super_request.user.is_disabled = False
+        super_request.user.is_super_admin.return_value = True
+
+        self.assertEqual(TestAPIView().get(super_request).status_code, 200)
+        self.assertEqual(TestAPIView().get(admin_request).status_code, 403)
+
+    def test_decorator_keeps_no_request_state(self):
+        # 데코레이터 객체는 스레드끼리 공유되므로 요청을 저장하면 다른 요청의 권한으로 검사될 수 있다
+        decorator = login_required(lambda view, request: "ok")
+        request = mock.MagicMock()
+        request.user.is_authenticated = True
+        request.user.is_disabled = False
+        self.assertEqual(decorator(None, request), "ok")
+        self.assertFalse(hasattr(decorator, "request"))
 
 
 class SchedulerOnlyDecoratorTest(APITestCase):
@@ -359,6 +397,7 @@ class UserLoginAPITest(APITestCase):
         self.password = "test1234!"
         self.user = self.create_user(email=self.email, username=self.username, password=self.password, login=False)
         self.login_url = self.reverse("user_login_api")
+        cache.delete(f"login_failures:{self.email}")
 
     def test_login_with_correct_info(self):
         response = self.client.post(self.login_url, data={"username": self.email, "password": self.password})
@@ -386,6 +425,19 @@ class UserLoginAPITest(APITestCase):
         resp = self.client.post(self.login_url, data={"username": self.email, "password": self.password})
         self.assertDictEqual(resp.data, {"error": "error", "data": "Your account has been disabled"})
 
+    def test_login_locked_after_too_many_failures(self):
+        for _ in range(LOGIN_MAX_FAILURES):
+            self.client.post(self.login_url, data={"username": self.email.upper(), "password": "invalid_password"})
+
+        resp = self.client.post(self.login_url, data={"username": self.email, "password": self.password})
+        self.assertFailed(resp, "로그인 시도가 너무 많습니다. 10분 뒤에 다시 시도해 주세요.")
+        self.assertFalse(auth.get_user(self.client).is_authenticated)
+
+    def test_login_works_when_failure_counter_is_down(self):
+        with mock.patch("utils.throttling.cache.get", side_effect=ConnectionError("redis down")):
+            resp = self.client.post(self.login_url, data={"username": self.email, "password": self.password})
+        self.assertSuccess(resp)
+
 
 class CaptchaTest(APITestCase):
 
@@ -402,12 +454,13 @@ class UserRegisterAPITest(CaptchaTest):
     def setUp(self):
         self.client = APIClient()
         self.register_url = self.reverse("user_register_api")
-        self.email = "test@test.com"
+        self.email = "test@pusan.ac.kr"
         self.username = "test"
         self.password = "test1234!"
         self.create_school_fixtures(1, "Test", 1, "Test")
+        cache.set(email_verified_key(self.email), True)
         self.data = {
-            "email": "test@test.com",
+            "email": "test@pusan.ac.kr",
             "password": "test1234!",
             "username": "test",
             "real_name": "realname",
@@ -438,16 +491,101 @@ class UserRegisterAPITest(CaptchaTest):
 
     def test_username_already_exists(self):
         self.test_register_with_correct_info()
+        cache.set(email_verified_key(self.email), True)
         self.data["username"] = "test"
         response = self.client.post(self.register_url, data=self.data)
         self.assertDictEqual(response.data, {"error": "error", "data": "nickname already exists"})
 
     def test_email_already_exists(self):
         self.test_register_with_correct_info()
+        cache.set(email_verified_key(self.email), True)
         self.data["username"] = "user_2"
-        self.data["email"] = "test@test.com"
         response = self.client.post(self.register_url, data=self.data)
         self.assertDictEqual(response.data, {"error": "error", "data": "email already exists"})
+
+    def test_register_without_email_verification(self):
+        cache.delete(email_verified_key(self.email))
+        response = self.client.post(self.register_url, data=self.data)
+        self.assertEqual(response.data["error"], "error")
+        self.assertFalse(User.objects.filter(username=self.username).exists())
+
+    def test_register_with_non_school_email(self):
+        cache.set(email_verified_key("qa@example.invalid"), True)
+        self.data["email"] = "qa@example.invalid"
+        response = self.client.post(self.register_url, data=self.data)
+        self.assertEqual(response.data["error"], "error")
+        self.assertFalse(User.objects.filter(username=self.username).exists())
+
+    def test_email_case_variant_is_duplicate(self):
+        User.objects.create(username="kim", email="Test@pusan.ac.kr")
+        response = self.client.post(self.register_url, data=self.data)
+        self.assertDictEqual(response.data, {"error": "error", "data": "email already exists"})
+
+    def test_verification_is_used_once(self):
+        self.test_register_with_correct_info()
+        self.assertIsNone(cache.get(email_verified_key(self.email)))
+
+
+class UserEmailValidCheckAPITest(APITestCase):
+
+    def setUp(self):
+        self.apply_url = self.reverse("apply_user_email_valid_check")
+        self.check_url = self.reverse("user_email_valid_check")
+
+    @mock.patch("account.views.oj.send_email_async.apply_async")
+    def test_apply_rejects_non_school_email(self, apply_async):
+        response = self.client.post(self.apply_url, data={"email": "qa@example.invalid"})
+        self.assertEqual(response.status_code, 400)
+        apply_async.assert_not_called()
+
+    @mock.patch("account.views.oj.send_email_async.apply_async")
+    def test_correct_code_marks_email_verified(self, apply_async):
+        email = "Student@Pusan.ac.kr"
+        cache.delete(email_code_cooldown_key(email.lower()))
+        self.client.post(self.apply_url, data={"email": email})
+        code = cache.get(email_code_key(email.lower()))
+        response = self.client.post(self.check_url, data={"email": email, "code": code})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(cache.get(email_verified_key(email.lower())))
+
+    def test_wrong_code_does_not_mark_email_verified(self):
+        email = "other@pusan.ac.kr"
+        cache.delete(email_verified_key(email))
+        cache.set(email_code_key(email), "abcdef")
+        self.client.post(self.check_url, data={"email": email, "code": "000000"})
+        self.assertIsNone(cache.get(email_verified_key(email)))
+
+    def test_code_is_discarded_after_too_many_wrong_attempts(self):
+        email = "brute@pusan.ac.kr"
+        cache.set(email_code_key(email), "abcdef")
+        cache.delete(email_code_attempts_key(email))
+        for _ in range(EMAIL_CODE_MAX_ATTEMPTS):
+            self.client.post(self.check_url, data={"email": email, "code": "000000"})
+        response = self.client.post(self.check_url, data={"email": email, "code": "abcdef"})
+        self.assertNotEqual(response.status_code, 200)
+        self.assertIsNone(cache.get(email_verified_key(email)))
+
+    @mock.patch("account.views.oj.send_email_async.apply_async")
+    def test_apply_cannot_write_other_cache_keys(self, apply_async):
+        # 이메일 값이 캐시 키로 그대로 쓰이면 인증 플래그나 채점 대기열을 덮어쓸 수 있었다
+        victim = "victim@pusan.ac.kr"
+        cache.delete(email_verified_key(victim))
+        for raw in ["email_verified:" + victim, "email_code_attempts:" + victim, "waiting_queue", "1"]:
+            response = self.client.post(self.apply_url, data={"email": raw})
+            self.assertEqual(response.status_code, 400)
+        self.assertIsNone(cache.get(email_verified_key(victim)))
+        self.assertIsNone(cache.get("waiting_queue"))
+        apply_async.assert_not_called()
+
+    @mock.patch("account.views.oj.send_email_async.apply_async")
+    def test_apply_has_resend_cooldown(self, apply_async):
+        email = "cooldown@pusan.ac.kr"
+        cache.delete(email_code_cooldown_key(email))
+        first = self.client.post(self.apply_url, data={"email": email})
+        second = self.client.post(self.apply_url, data={"email": email})
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 400)
+        self.assertEqual(apply_async.call_count, 1)
 
 
 class SessionManagementAPITest(APITestCase):
@@ -467,10 +605,26 @@ class SessionManagementAPITest(APITestCase):
         self.assertSuccess(resp)
         data = resp.data["data"]
         self.assertEqual(len(data), 1)
+        self.assertNotIn("session_key", data[0])
+        self.assertNotIn(self.client.session.session_key, str(data))
 
     def test_delete_session_with_invalid_key(self):
-        resp = self.client.delete(self.url + "?session_key=aaaaaaaaaa")
-        self.assertDictEqual(resp.data, {"error": "error", "data": "Invalid session_key"})
+        resp = self.client.delete(self.url + "?session_id=aaaaaaaaaa")
+        self.assertDictEqual(resp.data, {"error": "error", "data": "Invalid session_id"})
+
+    def test_delete_session_by_id(self):
+        sid = self.client.get(self.url).data["data"][0]["session_id"]
+        resp = self.client.delete(self.url + f"?session_id={sid}")
+        self.assertSuccess(resp)
+        self.assertEqual(User.objects.get(username=self.username).session_keys, [])
+
+    def test_disabled_user_session_is_logged_out(self):
+        User.objects.filter(username=self.username).update(is_disabled=True)
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.status_code, 401)
+        # 다시 활성화해도 이전 세션은 남아 있지 않다
+        User.objects.filter(username=self.username).update(is_disabled=False)
+        self.assertEqual(self.client.get(self.url).status_code, 401)
 
 
 #

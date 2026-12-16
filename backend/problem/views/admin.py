@@ -593,6 +593,7 @@ class MakeContestProblemPublicAPIView(APIView):
 
         if not problem.contest or problem.is_public:
             return self.error("Already be a public problem")
+        ensure_created_by(problem.contest, request.user)
         problem.is_public = True
         problem.save()
         # https://docs.djangoproject.com/en/1.11/topics/db/queries/#copying-model-instances
@@ -618,6 +619,11 @@ class AddContestProblemAPI(APIView):
             problem = Problem.objects.get(id=data["problem_id"])
         except (Contest.DoesNotExist, Problem.DoesNotExist):
             return self.error("Contest or Problem does not exist")
+
+        ensure_created_by(contest, request.user)
+        # 공개 문제가 아니면 관리 권한이 있는 문제만 대회로 복사할 수 있다(숨김 테스트케이스 노출 방지)
+        if problem.contest_id is not None or not problem.visible:
+            ensure_created_by(problem, request.user)
 
         if contest.status == ContestStatus.CONTEST_ENDED:
             return self.error("Contest has ended")

@@ -1,6 +1,8 @@
 import os
 import datetime
 
+from PIL import Image
+
 from django.db.models import Q, Count, F, Min
 from django.utils.decorators import method_decorator
 from django.utils import timezone
@@ -9,6 +11,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from account.decorators import login_required
 from account.models import User, UserProfile, UserScore, UserSolved
 from oj import settings
+from profile.serializers import PublicUserProfileSerializer
 from profile.serializers import ProfileProblemSerializer, UserProfileSerializer, EditUserProfileSerializer, \
     DashboardSubmissionSerializer, DashboardRankSerializer, DashboardFieldInfoSerializer, \
     DashboardDifficultyInfoSerializer, ImageUploadForm
@@ -94,14 +97,19 @@ class UserProfileAPI(APIView):
                 show_real_name = True
         except User.DoesNotExist:
             return self.error("User does not exist")
+        if user != request.user:
+            return self.success(PublicUserProfileSerializer(user.userprofile).data)
         return self.success(UserProfileSerializer(user.userprofile, show_real_name=show_real_name).data)
 
     @validate_serializer(EditUserProfileSerializer)
     @login_required
     def put(self, request):
         data = request.data
-        if data["username"]:
-            user = User.objects.get(username=request.user.username)
+        if data["username"] and data["username"] != request.user.username:
+            data["username"] = data["username"].lower()
+            if User.objects.filter(username=data["username"]).exclude(id=request.user.id).exists():
+                return self.error("이미 사용 중인 닉네임입니다.")
+            user = User.objects.get(id=request.user.id)
             user.username = data["username"]
             user.save()
             request.user.username = data["username"]
@@ -236,11 +244,25 @@ class AvatarUploadAPI(APIView):
         if suffix not in [".gif", ".jpg", ".jpeg", ".bmp", ".png"]:
             return self.error("Unsupported file format")
 
+        try:
+            Image.open(avatar).verify()
+        except Exception:
+            return self.error("Invalid file content")
+        avatar.seek(0)
+
         name = rand_str(10) + suffix
         with open(os.path.join(settings.AVATAR_UPLOAD_DIR, name), "wb") as img:
             for chunk in avatar:
                 img.write(chunk)
         user_profile = request.user.userprofile
+
+        # 이전 아바타 파일을 지워 반복 업로드로 디스크가 차지 않게 한다
+        old_avatar = user_profile.avatar or ""
+        old_name = os.path.basename(old_avatar)
+        if old_avatar.startswith(f"{settings.AVATAR_URI_PREFIX}/") and old_name != "default.png":
+            old_path = os.path.join(settings.AVATAR_UPLOAD_DIR, old_name)
+            if os.path.isfile(old_path):
+                os.remove(old_path)
 
         user_profile.avatar = f"{settings.AVATAR_URI_PREFIX}/{name}"
         user_profile.save()
@@ -282,6 +304,9 @@ class ProfileProblemAPIView(APIView):
             return self.error("User does not exist")
 
         submissions = Submission.objects.filter(user_id=user.id).select_related('problem').order_by('-create_time')
+        # 남의 기록에서는 대회 제출과 비공개 문제를 빼서 대회 문제 제목과 진행 상황이 새지 않게 한다
+        if user != request.user and not request.user.is_admin_role():
+            submissions = submissions.filter(contest__isnull=True, problem__visible=True)
 
         # Filtering
         if field and field != 'All':

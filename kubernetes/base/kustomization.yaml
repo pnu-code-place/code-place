@@ -18,6 +18,7 @@ resources:
   - ./backend/service.yaml
   - ./frontend/service.yaml
   - ./judge-server/service.yaml
+  - ./judge-server/network-policy.yaml
   - ./hub-auth/service.yaml
 
   # Application Disruption Budgets

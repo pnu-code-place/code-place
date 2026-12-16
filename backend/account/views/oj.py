@@ -1,3 +1,4 @@
+import hashlib
 import os
 from datetime import datetime, timedelta, timezone as datetime_timezone
 from importlib import import_module
@@ -13,6 +14,8 @@ from django.utils.timezone import now
 from django.views.decorators.csrf import ensure_csrf_cookie, csrf_exempt
 from otpauth import TOTP
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.http import HttpResponseBadRequest, HttpResponseNotFound, HttpResponseForbidden, HttpResponseServerError, \
     JsonResponse
 from django.db.models import F, Count, Q, Sum, Value, TextField
@@ -21,11 +24,12 @@ from django.db import DatabaseError, transaction
 from contest.models import Contest
 from problem.models import Problem
 from school.models import College, Department
-from utils.constants import ContestRuleType, UNDEFINED_SMTP_USER
+from utils.constants import ContestRuleType, UNDEFINED_SMTP_USER, EMAIL_SUFFIX
 from options.options import SysOptions
 from utils.api import APIView, validate_serializer, CSRFExemptAPIView
 from utils.captcha import Captcha
 from utils.shortcuts import rand_str, img2base64, datetime2str
+from utils.throttling import failure_count, record_failure
 from ..decorators import login_required, scheduler_only
 from ..models import User, UserProfile, AdminType, UserScore, UserSolved
 from ..serializers import (ApplyResetPasswordSerializer, ResetPasswordSerializer, UserChangePasswordSerializer,
@@ -33,6 +37,42 @@ from ..serializers import (ApplyResetPasswordSerializer, ResetPasswordSerializer
                            RankInfoSerializer, SSOSerializer)
 from ..serializers import TwoFactorAuthCodeSerializer
 from ..tasks import send_email_async
+
+
+EMAIL_VERIFIED_TTL_SEC = 60 * 30
+EMAIL_CODE_MAX_ATTEMPTS = 5
+EMAIL_CODE_RESEND_COOLDOWN_SEC = 60
+
+
+def email_verified_key(email):
+    return f"email_verified:{email}"
+
+
+def email_code_attempts_key(email):
+    return f"email_code_attempts:{email}"
+
+
+def email_code_key(email):
+    # 캐시는 채점 대기열, 제출 제한 같은 키와 같은 공간이라 사용자 입력을 키로 바로 쓰지 않는다
+    return f"email_code:{email}"
+
+
+def email_code_cooldown_key(email):
+    return f"email_code_cooldown:{email}"
+
+
+def normalize_school_email(raw):
+    """학교 메일 형식이면 소문자 주소를, 아니면 None을 돌려준다"""
+    if not isinstance(raw, str):
+        return None
+    email = raw.strip().lower()
+    try:
+        validate_email(email)
+    except ValidationError:
+        return None
+    if not email.endswith(EMAIL_SUFFIX) or email.count("@") != 1:
+        return None
+    return email
 
 
 def get_totp_auth(token):
@@ -112,6 +152,9 @@ class CheckTFARequiredAPI(APIView):
         return self.success({"result": result})
 
 
+LOGIN_MAX_FAILURES = 10
+
+
 class UserLoginAPI(APIView):
 
     @validate_serializer(UserLoginSerializer)
@@ -120,6 +163,9 @@ class UserLoginAPI(APIView):
         User login api
         """
         data = request.data
+        failure_key = f"login_failures:{data['username'].lower()}"
+        if failure_count(failure_key) >= LOGIN_MAX_FAILURES:
+            return self.error("로그인 시도가 너무 많습니다. 10분 뒤에 다시 시도해 주세요.")
         user = auth.authenticate(username=data["username"], password=data["password"])
         # None is returned if username or password is wrong
         if user:
@@ -137,8 +183,10 @@ class UserLoginAPI(APIView):
                 auth.login(request, user)
                 return self.success("Succeeded")
             else:
+                record_failure(failure_key)
                 return self.error("Invalid two factor verification code")
         else:
+            record_failure(failure_key)
             return self.error("Invalid username or password")
 
 
@@ -173,14 +221,21 @@ class ApplyUserEmailValidCheckAPI(APIView):
         if not data.get("email"):
             return HttpResponseBadRequest("no email in body")
 
-        email = data["email"]
+        email = normalize_school_email(data["email"])
+        if not email:
+            return HttpResponseBadRequest("only pusan.ac.kr email is allowed")
 
-        if User.objects.filter(email=email).exists():
+        if User.objects.filter(email__iexact=email).exists():
             return HttpResponseBadRequest("email already exists")
 
+        # 같은 주소로 메일을 연달아 보내지 못하게 막는다
+        if not cache.add(email_code_cooldown_key(email), 1, timeout=EMAIL_CODE_RESEND_COOLDOWN_SEC):
+            return HttpResponseBadRequest("please wait before requesting another code")
+
         code = rand_str(6)
-        # key: 이메일, value: 코드값(6자리), timeout=5분
-        cache.set(email, code, timeout=60 * 5)
+        # key: email_code:<이메일>, value: 코드값(6자리), timeout=5분
+        cache.set(email_code_key(email), code, timeout=60 * 5)
+        cache.delete(email_code_attempts_key(email))
 
         email_html = render_to_string("email_valid_email.html", {'code': code})
         send_email_async.apply_async(
@@ -204,18 +259,28 @@ class UserEmailValidCheckAPI(APIView):
         if not data.get('code'):
             return HttpResponseBadRequest('no code in request data')
 
-        email = data["email"]
+        email = normalize_school_email(data["email"])
+        if not email:
+            return HttpResponseBadRequest("only pusan.ac.kr email is allowed")
         code = data["code"]
 
-        if not cache.get(email):
+        valid_code = cache.get(email_code_key(email))
+        if not valid_code:
             return HttpResponseServerError("code expired or invalid email")
 
-        valid_code = cache.get(email)
         if code == valid_code:
-            cache.delete(email)
+            cache.delete(email_code_key(email))
+            # 가입 API가 인증을 거쳤는지 확인할 수 있게 남겨 둔다
+            cache.set(email_verified_key(email), True, timeout=EMAIL_VERIFIED_TTL_SEC)
             print("code validation complete")
             return self.success('user email validation complete')
         else:
+            # 6자리 코드를 대입해 남의 학교 메일로 가입하지 못하게 몇 번 틀리면 코드를 버린다
+            attempts = (cache.get(email_code_attempts_key(email)) or 0) + 1
+            cache.set(email_code_attempts_key(email), attempts, timeout=60 * 5)
+            if attempts >= EMAIL_CODE_MAX_ATTEMPTS:
+                cache.delete(email_code_key(email))
+                cache.delete(email_code_attempts_key(email))
             return HttpResponseServerError("validation code mismatch")
 
 
@@ -225,7 +290,7 @@ class NicknameValidCheckAPI(APIView):
         nickname = request.GET.get("nickname")
         if not nickname:
             return HttpResponseBadRequest('no nickname in request')
-        if User.objects.filter(username=nickname).exists():
+        if User.objects.filter(username=nickname.lower()).exists():
             return HttpResponseBadRequest('nickname already exists')
         return self.success("nickname validation complete")
 
@@ -244,12 +309,17 @@ class UserRegisterAPI(APIView):
         if data.get("privacy_agreed") is not True:
             return self.error("Privacy policy agreement is required")
         data["username"] = data["username"].lower()
-        data["email"] = data["email"].lower()
+        data["email"] = normalize_school_email(data["email"]) or ""
+
+        # 화면을 거치지 않고 API를 직접 불러도 학교 메일 인증 없이는 가입할 수 없게 한다
+        if not data["email"] or not cache.get(email_verified_key(data["email"])):
+            return self.error("웹메일 인증이 완료되지 않았습니다. 인증을 다시 진행해 주세요.")
 
         # 중복 체크
         if User.objects.filter(username=data["username"]).exists():
             return self.error("nickname already exists")
-        if User.objects.filter(email=data["email"]).exists():
+        # 로그인은 대소문자를 구분하지 않으니 중복도 같은 기준으로 본다
+        if User.objects.filter(email__iexact=data["email"]).exists():
             return self.error("email already exists")
 
         college = College.objects.get(id=data['collegeId'])
@@ -272,6 +342,7 @@ class UserRegisterAPI(APIView):
             user_score.save()
             user_solved = UserSolved.objects.create(user=user)
             user_solved.save()
+        cache.delete(email_verified_key(data["email"]))
         return self.success("Succeeded")
 
 
@@ -353,6 +424,11 @@ class ResetPasswordAPI(APIView):
         return self.success("Succeeded")
 
 
+def session_id(session_key):
+    # 세션 키를 그대로 내려주면 XSS 한 번으로 남의 로그인 쿠키를 가져갈 수 있어 해시만 보낸다
+    return hashlib.sha256(session_key.encode()).hexdigest()[:16]
+
+
 class SessionManagementAPI(APIView):
 
     @login_required
@@ -380,7 +456,7 @@ class SessionManagementAPI(APIView):
             if isinstance(last_activity, (int, float)):
                 last_activity = datetime.fromtimestamp(last_activity, tz=datetime_timezone.utc)
             s["last_activity"] = datetime2str(last_activity) if isinstance(last_activity, datetime) else None
-            s["session_key"] = key
+            s["session_id"] = session_id(key)
             result.append(s)
         if modified:
             request.user.save()
@@ -388,16 +464,16 @@ class SessionManagementAPI(APIView):
 
     @login_required
     def delete(self, request):
-        session_key = request.GET.get("session_key")
-        if not session_key:
+        sid = request.GET.get("session_id")
+        if not sid:
             return self.error("Parameter Error")
+        session_key = next((key for key in request.user.session_keys if session_id(key) == sid), None)
+        if session_key is None:
+            return self.error("Invalid session_id")
         request.session.delete(session_key)
-        if session_key in request.user.session_keys:
-            request.user.session_keys.remove(session_key)
-            request.user.save()
-            return self.success("Succeeded")
-        else:
-            return self.error("Invalid session_key")
+        request.user.session_keys.remove(session_key)
+        request.user.save()
+        return self.success("Succeeded")
 
 
 class ProfileProblemDisplayIDRefreshAPI(APIView):
