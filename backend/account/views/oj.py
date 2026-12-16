@@ -47,6 +47,11 @@ def email_code_attempts_key(email):
     return f"email_code_attempts:{email}"
 
 
+# 요청 값을 Redis 키로 그대로 쓰면 다른 기능의 키를 덮어쓸 수 있어 접두사를 붙인다
+def email_code_key(email):
+    return f"email_code:{email}"
+
+
 def get_totp_auth(token):
     return TOTP(token.encode("utf-8"))
 
@@ -193,8 +198,8 @@ class ApplyUserEmailValidCheckAPI(APIView):
             return HttpResponseBadRequest("email already exists")
 
         code = rand_str(6)
-        # key: 이메일, value: 코드값(6자리), timeout=5분
-        cache.set(email, code, timeout=60 * 5)
+        # value: 코드값(6자리), timeout=5분
+        cache.set(email_code_key(email), code, timeout=60 * 5)
         cache.delete(email_code_attempts_key(email))
 
         email_html = render_to_string("email_valid_email.html", {'code': code})
@@ -222,12 +227,12 @@ class UserEmailValidCheckAPI(APIView):
         email = data["email"].lower()
         code = data["code"]
 
-        if not cache.get(email):
+        valid_code = cache.get(email_code_key(email))
+        if not valid_code:
             return HttpResponseServerError("code expired or invalid email")
 
-        valid_code = cache.get(email)
-        if code == valid_code:
-            cache.delete(email)
+        if str(code) == valid_code:
+            cache.delete(email_code_key(email))
             # 가입 API가 인증을 거쳤는지 확인할 수 있게 남겨 둔다
             cache.set(email_verified_key(email), True, timeout=EMAIL_VERIFIED_TTL_SEC)
             print("code validation complete")
@@ -237,7 +242,7 @@ class UserEmailValidCheckAPI(APIView):
             attempts = (cache.get(email_code_attempts_key(email)) or 0) + 1
             cache.set(email_code_attempts_key(email), attempts, timeout=60 * 5)
             if attempts >= EMAIL_CODE_MAX_ATTEMPTS:
-                cache.delete(email)
+                cache.delete(email_code_key(email))
                 cache.delete(email_code_attempts_key(email))
             return HttpResponseServerError("validation code mismatch")
 

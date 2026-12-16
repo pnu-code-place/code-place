@@ -23,7 +23,7 @@ from .models import AdminType, ProblemPermission, User
 from .decorators import login_required, scheduler_only
 from utils.session_backend import SessionStore
 
-from .views.oj import email_verified_key, email_code_attempts_key, EMAIL_CODE_MAX_ATTEMPTS
+from .views.oj import email_verified_key, email_code_attempts_key, email_code_key, EMAIL_CODE_MAX_ATTEMPTS
 from .middleware import (
     AdminRoleRequiredMiddleware,
     DURABLE_SESSION_MARKER,
@@ -487,7 +487,7 @@ class UserEmailValidCheckAPITest(APITestCase):
     def test_correct_code_marks_email_verified(self, apply_async):
         email = "Student@Pusan.ac.kr"
         self.client.post(self.apply_url, data={"email": email})
-        code = cache.get(email.lower())
+        code = cache.get(email_code_key(email.lower()))
         response = self.client.post(self.check_url, data={"email": email, "code": code})
         self.assertEqual(response.status_code, 200)
         self.assertTrue(cache.get(email_verified_key(email.lower())))
@@ -495,19 +495,25 @@ class UserEmailValidCheckAPITest(APITestCase):
     def test_wrong_code_does_not_mark_email_verified(self):
         email = "other@pusan.ac.kr"
         cache.delete(email_verified_key(email))
-        cache.set(email, "abcdef")
+        cache.set(email_code_key(email), "abcdef")
         self.client.post(self.check_url, data={"email": email, "code": "000000"})
         self.assertIsNone(cache.get(email_verified_key(email)))
 
     def test_code_is_discarded_after_too_many_wrong_attempts(self):
         email = "brute@pusan.ac.kr"
-        cache.set(email, "abcdef")
+        cache.set(email_code_key(email), "abcdef")
         cache.delete(email_code_attempts_key(email))
         for _ in range(EMAIL_CODE_MAX_ATTEMPTS):
             self.client.post(self.check_url, data={"email": email, "code": "000000"})
         response = self.client.post(self.check_url, data={"email": email, "code": "abcdef"})
         self.assertNotEqual(response.status_code, 200)
         self.assertIsNone(cache.get(email_verified_key(email)))
+
+    def test_check_does_not_touch_other_cache_keys(self):
+        cache.set("waiting_queue_probe", "abcdef")
+        self.client.post(self.check_url, data={"email": "waiting_queue_probe", "code": "abcdef"})
+        self.assertEqual(cache.get("waiting_queue_probe"), "abcdef")
+        cache.delete("waiting_queue_probe")
 
 
 class SessionManagementAPITest(APITestCase):
