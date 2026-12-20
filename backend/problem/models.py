@@ -156,7 +156,8 @@ class Problem(models.Model):
             cursor.execute(
                 "SELECT CASE WHEN is_called THEN last_value + 1 ELSE last_value END FROM problem_display_id_seq"
             )
-            return cursor.fetchone()[0]
+            next_id = cursor.fetchone()[0]
+        return next_id
 
     def save(self, *args, **kwargs):
         if self.pk is None:
