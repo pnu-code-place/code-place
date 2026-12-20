@@ -162,7 +162,11 @@ class Problem(models.Model):
 
     def save(self, *args, **kwargs):
         if self.pk is not None:
-            return super().save(*args, **kwargs)
+            super().save(*args, **kwargs)
+        else:
+            self._save_new(*args, **kwargs)
+
+    def _save_new(self, *args, **kwargs):
         with transaction.atomic():
             with connection.cursor() as cursor:
                 cursor.execute("SELECT nextval('problem_display_id_seq')")
