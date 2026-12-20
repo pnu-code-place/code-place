@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from unittest import mock
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -22,6 +23,7 @@ from .rank_cache import (
     refresh_public_rank_cache,
 )
 from .serializers import ACMContestRankSerializer
+from .views.oj import CONTEST_PASSWORD_MAX_FAILURES
 
 DEFAULT_CONTEST_DATA = {
     "title": "test title",
@@ -123,6 +125,23 @@ class ContestAdminAPITest(APITestCase):
         self.assertTrue(contest.ai_assistant_enabled)
 
 
+class ContestOwnershipTest(APITestCase):
+    """다른 관리자가 만든 대회는 지울 수 없다"""
+
+    def setUp(self):
+        self.create_school_fixtures(college_id=1, college_name="Test", department_id=1, department_name="Test")
+        owner = self.create_admin(email="owner@pusan.ac.kr", username="owner", login=False)
+        self.contest = Contest.objects.create(created_by=owner, **{**DEFAULT_CONTEST_DATA,
+                                                                    "start_time": timezone.now() + timedelta(days=1),
+                                                                    "end_time": timezone.now() + timedelta(days=2)})
+        self.create_admin(email="other@pusan.ac.kr", username="other")
+        self.url = self.reverse("contest_admin_api")
+
+    def test_other_admin_cannot_delete_contest(self):
+        resp = self.client.delete(f"{self.url}?id={self.contest.id}")
+        self.assertFailed(resp)
+        self.assertTrue(Contest.objects.filter(id=self.contest.id).exists())
+
 class ContestAIAssistantMigrationTest(APITestCase):
     """데이터 마이그레이션: 기존 대회 ai_assistant_enabled 일괄 False 전환 검증."""
 
@@ -178,6 +197,7 @@ class ContestAPITest(APITestCase):
         user = self.create_admin()
         self.contest = Contest.objects.create(created_by=user, **DEFAULT_CONTEST_DATA)
         self.url = self.reverse("contest_api") + "?id=" + str(self.contest.id)
+        cache.delete_pattern("contest_password_failures:*")
 
     def test_get_contest_list(self):
         url = self.reverse("contest_list_api")
@@ -189,6 +209,11 @@ class ContestAPITest(APITestCase):
         resp = self.client.get(self.url)
         self.assertSuccess(resp)
 
+    def test_contest_creator_has_no_private_fields(self):
+        self.client.logout()
+        resp = self.client.get(self.url)
+        self.assertEqual(set(resp.data["data"]["created_by"]), {"id", "username", "avatar"})
+
     def test_regular_user_validate_contest_password(self):
         self.create_user(email="test@test.com", username="test", password="test1234!")
         url = self.reverse("contest_password_api")
@@ -197,6 +222,15 @@ class ContestAPITest(APITestCase):
 
         resp = self.client.post(url, {"contest_id": self.contest.id, "password": DEFAULT_CONTEST_DATA["password"]})
         self.assertSuccess(resp)
+
+    def test_contest_password_locked_after_too_many_failures(self):
+        self.create_user(email="test@test.com", username="test", password="test1234!")
+        url = self.reverse("contest_password_api")
+        for _ in range(CONTEST_PASSWORD_MAX_FAILURES):
+            self.client.post(url, {"contest_id": self.contest.id, "password": "error_password"})
+
+        resp = self.client.post(url, {"contest_id": self.contest.id, "password": DEFAULT_CONTEST_DATA["password"]})
+        self.assertFailed(resp, "비밀번호를 너무 많이 틀렸습니다. 10분 뒤에 다시 시도해 주세요.")
 
     def test_regular_user_access_contest(self):
         self.create_user(email="test@test.com", username="test", password="test1234!")

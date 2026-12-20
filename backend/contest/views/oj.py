@@ -7,6 +7,7 @@ from utils.api import APIView, validate_serializer
 from utils.constants import CONTEST_PASSWORD_SESSION_KEY
 from utils.contest_ranking_writer import ContestRankingWriter
 from utils.shortcuts import datetime2str, check_is_id
+from utils.throttling import failure_count, record_failure
 from account.models import User, UserProfile
 from account.decorators import login_required, check_contest_permission, check_contest_password, ensure_created_by
 
@@ -113,6 +114,9 @@ class ContestHistoryListAPI(APIView):
         return self.success(self.paginate_data(request, contests, ContestSerializer))
 
 
+CONTEST_PASSWORD_MAX_FAILURES = 10
+
+
 class ContestPasswordVerifyAPI(APIView):
 
     @validate_serializer(ContestPasswordVerifySerializer)
@@ -123,7 +127,11 @@ class ContestPasswordVerifyAPI(APIView):
             contest = Contest.objects.get(id=data["contest_id"], visible=True, password__isnull=False)
         except Contest.DoesNotExist:
             return self.error("Contest does not exist")
+        failure_key = f"contest_password_failures:{request.user.id}:{contest.id}"
+        if failure_count(failure_key) >= CONTEST_PASSWORD_MAX_FAILURES:
+            return self.error("비밀번호를 너무 많이 틀렸습니다. 10분 뒤에 다시 시도해 주세요.")
         if not check_contest_password(data["password"], contest.password):
+            record_failure(failure_key)
             return self.error("Wrong password or password expired")
 
         # password verify OK.

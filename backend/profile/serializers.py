@@ -22,9 +22,21 @@ class UserProfileSerializer(serializers.ModelSerializer):
         return obj.real_name if self.show_real_name else None
 
 
+class PublicUserProfileSerializer(serializers.ModelSerializer):
+    # 다른 사용자에게 보여 주는 프로필. 메일, 학번, 실명, 권한, 대회 진행 상황은 넣지 않는다
+    user = serializers.SerializerMethodField()
+
+    class Meta:
+        model = UserProfile
+        fields = ["user", "avatar", "blog", "mood", "github", "school", "major", "language",
+                  "accepted_number", "total_score"]
+
+    def get_user(self, obj):
+        return {"id": obj.user.id, "username": obj.user.username}
+
+
 class EditUserProfileSerializer(serializers.Serializer):
     username = serializers.CharField(min_length=3, max_length=8)
-    avatar = serializers.CharField(max_length=256, allow_blank=True, required=False)
     mood = serializers.CharField(max_length=256, allow_blank=True, required=False, allow_null=True)
     github = serializers.URLField(max_length=256, allow_blank=True, required=False, allow_null=True)
     college = serializers.IntegerField(allow_null=True, required=False)

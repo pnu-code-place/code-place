@@ -1,4 +1,5 @@
 <script>
+import { trackEvent } from "@/utils/analytics"
 import moment from "moment"
 import { JUDGE_STATUS } from "../../../../utils/constants"
 
@@ -87,6 +88,10 @@ export default {
           },
         })
       } else {
+        trackEvent("problem_click", {
+          problem_id: this.problemID,
+          entry_source: "other",
+        })
         this.$router.push({
           name: "problem-details",
           params: { problemID: this.problemID },

@@ -110,5 +110,12 @@
     "fields": {
       "college_name": "기타"
     }
+  },
+  {
+    "model": "school.college",
+    "pk": 17,
+    "fields": {
+      "college_name": "학부대학"
+    }
   }
 ]

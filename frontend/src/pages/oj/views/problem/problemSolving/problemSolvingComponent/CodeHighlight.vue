@@ -60,9 +60,9 @@ export default {
       // 코드가 없으면 빈 문자열 반환
       if (!this.code) return ""
 
-      // 에러 타입인 경우 하이라이팅 없이 원본 코드 반환
+      // 에러 타입은 하이라이팅 없이 글자 그대로 보여 준다 (v-html이므로 HTML 이스케이프)
       if (this.type !== "code") {
-        return this.code
+        return this.code.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
       }
 
       try {

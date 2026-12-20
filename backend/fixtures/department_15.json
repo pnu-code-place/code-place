@@ -3,7 +3,7 @@
     "model": "school.department",
     "pk": 100,
     "fields": {
-      "department_name": "컴퓨터공학전공-인공지능전공",
+      "department_name": "정보컴퓨터공학부",
       "college_id": 15
     }
   },
@@ -11,7 +11,55 @@
     "model": "school.department",
     "pk": 101,
     "fields": {
-      "department_name": "데이터사이언스전공-의생명융합공학부",
+      "department_name": "의생명융합공학부",
+      "college_id": 15
+    }
+  },
+  {
+    "model": "school.department",
+    "pk": 111,
+    "fields": {
+      "department_name": "정보컴퓨터공학부-컴퓨터공학전공",
+      "college_id": 15
+    }
+  },
+  {
+    "model": "school.department",
+    "pk": 112,
+    "fields": {
+      "department_name": "정보컴퓨터공학부-인공지능전공",
+      "college_id": 15
+    }
+  },
+  {
+    "model": "school.department",
+    "pk": 113,
+    "fields": {
+      "department_name": "정보컴퓨터공학부-디자인테크놀로지전공",
+      "college_id": 15
+    }
+  },
+  {
+    "model": "school.department",
+    "pk": 122,
+    "fields": {
+      "department_name": "의생명융합공학부-의생명공학전공",
+      "college_id": 15
+    }
+  },
+  {
+    "model": "school.department",
+    "pk": 123,
+    "fields": {
+      "department_name": "의생명융합공학부-데이터사이언스전공",
+      "college_id": 15
+    }
+  },
+  {
+    "model": "school.department",
+    "pk": 124,
+    "fields": {
+      "department_name": "의생명융합공학부-첨단바이오공학전공",
       "college_id": 15
     }
   }

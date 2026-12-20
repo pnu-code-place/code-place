@@ -74,6 +74,7 @@
 </template>
 
 <script>
+// 홈 "랜덤 문제 추천" 카드. 현재 홈 화면에서 사용되지 않는다.
 import api from "@oj/api"
 import { mapActions, mapGetters } from "vuex"
 import { FIELD_MAP, DIFFICULTY_MAP } from "../../../../utils/constants"

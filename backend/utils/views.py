@@ -8,6 +8,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+# 업로드 파일은 사이트와 같은 도메인에서 서비스되므로 브라우저가 문서나 스크립트로 실행할 수 있는 형식은 받지 않는다
 
 class SimditorImageUploadAPIView(CSRFExemptAPIView):
     request_parsers = ()
@@ -33,6 +34,13 @@ class SimditorImageUploadAPIView(CSRFExemptAPIView):
         return self.response({"success": True, "msg": "Success", "file_path": f"{settings.UPLOAD_PREFIX}/{img_name}"})
 
 
+# /public/upload는 사이트와 같은 주소에서 열리므로 브라우저가 스크립트로 실행하는 형식은 받지 않는다
+BLOCKED_FILE_SUFFIXES = {
+    ".html", ".htm", ".xhtml", ".shtml", ".mht", ".mhtml", ".svg", ".svgz",
+    ".xml", ".xsl", ".xslt", ".js", ".mjs", ".swf", ".hta",
+}
+
+
 class SimditorFileUploadAPIView(CSRFExemptAPIView):
     request_parsers = ()
 
@@ -44,6 +52,8 @@ class SimditorFileUploadAPIView(CSRFExemptAPIView):
             return self.response({"success": False, "msg": "Upload failed"})
 
         suffix = os.path.splitext(file.name)[-1].lower()
+        if suffix in BLOCKED_FILE_SUFFIXES:
+            return self.response({"success": False, "msg": "Unsupported file format"})
         file_name = rand_str(10) + suffix
         try:
             with open(os.path.join(settings.UPLOAD_DIR, file_name), "wb") as f:

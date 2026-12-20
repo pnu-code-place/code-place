@@ -1,0 +1,30 @@
+# 채점 서버는 제출 코드를 실행하므로 밖으로 나가는 연결을 백엔드 heartbeat와 DNS로만 제한한다.
+# DB, Redis, 외부 인터넷에는 접속할 수 없다. 백엔드에서 들어오는 채점 요청(ingress)은 막지 않는다.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: judge-server-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: judge-server
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: backend
+      ports:
+        - protocol: TCP
+          port: 8080
+    # kustomize includeSelectors가 podSelector에 라벨을 붙이므로 DNS는 네임스페이스로만 지정한다
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53

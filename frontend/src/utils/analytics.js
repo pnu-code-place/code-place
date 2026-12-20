@@ -51,3 +51,11 @@ export function setAnalyticsUserId(userId) {
   }
   gtag("set", { user_id: userId ? String(userId) : null })
 }
+
+// GA4 이벤트 전송
+export function trackEvent(name, params = {}) {
+  if (!measurementId) {
+    return
+  }
+  gtag("event", name, params)
+}

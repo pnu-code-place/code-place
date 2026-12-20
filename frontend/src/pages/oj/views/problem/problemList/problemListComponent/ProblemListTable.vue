@@ -171,6 +171,7 @@
 </template>
 
 <script>
+import { trackEvent } from "@/utils/analytics"
 import FieldCategoryBox from "../../../../components/FieldCategoryBox.vue"
 import { DIFFICULTY_MAP, FIELD_MAP } from "../../../../../../utils/constants"
 
@@ -205,6 +206,10 @@ export default {
   },
   methods: {
     enterProblemDetail(problemId, problemTitle) {
+      trackEvent("problem_click", {
+        problem_id: problemId,
+        entry_source: "problem_list",
+      })
       this.$router.push({
         name: "problem-details",
         params: { problemID: problemId, problemTitle: problemTitle },

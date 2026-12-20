@@ -177,10 +177,10 @@ export default {
   getSessions() {
     return ajax("sessions", "get")
   },
-  deleteSession(sessionKey) {
+  deleteSession(sessionId) {
     return ajax("sessions", "delete", {
       params: {
-        session_key: sessionKey,
+        session_id: sessionId,
       },
     })
   },

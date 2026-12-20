@@ -150,6 +150,15 @@ class SubmissionAPITest(SubmissionCreateTestBase):
         self.assertSuccess(resp)
         self.assertEqual(resp.data["data"]["id"], submission.id)
 
+    def test_get_oi_submission_hides_ip(self):
+        self.problem.rule_type = "OI"
+        self.problem.save()
+        submission = self.create_submission(self.user, self.problem)
+
+        resp = self.client.get(f"{self.url}?id={submission.id}")
+        self.assertSuccess(resp)
+        self.assertNotIn("ip", resp.data["data"])
+
     def test_get_submission_nonexistent(self):
         resp = self.client.get(f"{self.url}?id=99999")
         self.assertFailed(resp, "Submission doesn't exist")
@@ -267,6 +276,16 @@ class SubmissionListAPITest(SubmissionCreateTestBase):
         resp = self.client.get(f"{self.url}?limit=10")
         ids = {item["id"] for item in resp.data["data"]["results"]}
         self.assertIn(admin_submission.id, ids)
+
+    def test_list_hides_compile_error_of_others(self):
+        error = {"err_info": "secret code line", "time_cost": 0, "memory_cost": 0}
+        others = self.create_submission(self.admin, self.problem, statistic_info=error)
+        own = self.create_submission(self.user, self.problem, statistic_info=error)
+
+        resp = self.client.get(f"{self.url}?limit=10")
+        items = {item["id"]: item for item in resp.data["data"]["results"]}
+        self.assertNotIn("err_info", items[others.id]["statistic_info"])
+        self.assertEqual(items[own.id]["statistic_info"]["err_info"], "secret code line")
 
     def test_get_submissions_general(self):
         # 유저 제출 생성 (일반 문제)

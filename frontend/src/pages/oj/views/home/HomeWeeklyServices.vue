@@ -58,6 +58,7 @@
 </template>
 
 <script>
+import { trackEvent } from "@/utils/analytics"
 import api from "@oj/api"
 import { FIELD_MAP, DIFFICULTY_MAP } from "../../../../utils/constants"
 
@@ -89,6 +90,10 @@ export default {
   },
   methods: {
     enterProblem(problemId) {
+      trackEvent("problem_click", {
+        problem_id: problemId,
+        entry_source: "bonus",
+      })
       this.$router.push({
         name: "problem-details",
         params: { problemID: problemId },
