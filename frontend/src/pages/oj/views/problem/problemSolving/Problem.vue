@@ -1629,7 +1629,7 @@ export default {
   padding-bottom: 0;
 }
 
-.problem-solving-root .splitpanes.splitpanes--vertical > .splitpanes__splitter {
+.splitpanes--vertical > .splitpanes__splitter {
   min-width: 4px !important;
   width: 4px !important;
   // 음수 margin 으로 경계선이 패널 너비를 차지하지 않게 함
@@ -1637,7 +1637,6 @@ export default {
   z-index: 1;
   position: relative;
   background: transparent;
-  border: 0;
   cursor: col-resize;
   flex-shrink: 0;
 
@@ -1648,7 +1647,6 @@ export default {
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    margin: 0;
     width: 2px;
     height: 24px;
     background: rgba(160, 160, 160, 0.6);
@@ -1664,11 +1662,6 @@ export default {
     bottom: 0;
     left: -4px;
     right: -4px;
-    width: auto;
-    height: auto;
-    margin: 0;
-    transform: none;
-    background: transparent;
   }
 
   &:hover::before,
@@ -1679,7 +1672,7 @@ export default {
 }
 
 // 드래그 중에는 잡고 있는 경계선만 강조
-.problem-solving-root .splitpanes.splitpanes--vertical.splitpanes--dragging
+.splitpanes--vertical.splitpanes--dragging
   > .splitpanes__splitter:not(.is-active):hover::before {
   height: 24px;
   background: rgba(160, 160, 160, 0.6);
