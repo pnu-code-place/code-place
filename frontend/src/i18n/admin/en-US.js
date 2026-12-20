@@ -251,6 +251,8 @@ export const m = {
   ImportAndExport_Import_FPS: "FPS 문제 가져오기 (beta)",
 
   // ProblemList.vue
+  ProblemList_Contest_Order: "순서",
+  ProblemList_Contest_Label: "대회 번호",
   ProblemList_Title: "문제명",
   ProblemList_Author: "작성자",
   ProblemList_Create_Time: "생성일",
@@ -260,6 +262,9 @@ export const m = {
   ProblemList_Delete_Problem_Title: "문제 삭제",
   ProblemList_Delete_Problem_Content:
     "이 문제를 삭제하겠습니까? 문제와 관련된 모든 제출물도 삭제됩니다.",
+  ProblemList_Reorder_Title: "진행 중인 대회",
+  ProblemList_Reorder_Content:
+    "대회가 진행 중입니다. 순서를 바꾸면 학생에게 보이는 문제 번호(A, B, C)도 바뀝니다. 계속할까요?",
   ProblemList_Visible_Problem_Title: "확인",
   ProblemList_Visible_Problem_Content:
     "이 문제를 일반 문제로 복사합니다. 번호는 자동으로 부여되고, 숨김 상태로 만들어집니다.",

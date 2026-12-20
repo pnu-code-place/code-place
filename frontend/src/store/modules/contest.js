@@ -252,12 +252,10 @@ const actions = {
     return new Promise((resolve, reject) => {
       api.getContestProblemList(contestID).then(
         (res) => {
-          res.data.data = res.data.data
-            .sort((a, b) => a._id - b._id)
-            .map((problem) => ({
-              ...problem,
-              contest_label: getContestProblemLabel(problem.contest_order),
-            }))
+          res.data.data = res.data.data.map((problem, index) => ({
+            ...problem,
+            contest_label: getContestProblemLabel(index + 1),
+          }))
           if (String(rootState.route.params.contestID) === String(contestID)) {
             commit(types.CHANGE_CONTEST_PROBLEMS, {
               contestProblems: res.data.data,

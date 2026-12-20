@@ -635,7 +635,7 @@ class ContestProblemAPI(APIView):
             problem_data["allow_paste"] = self.contest.allow_paste    # 대회의 복사 붙여넣기 허용 여부 반환
             return self.success(problem_data)
 
-        contest_problems = Problem.objects.select_related("created_by").filter(contest=self.contest, visible=True)
+        contest_problems = Problem.in_contest_order(self.contest).select_related("created_by").filter(visible=True)
 
         query = request.GET.get("query", "").strip()
         if query:
@@ -671,11 +671,6 @@ class ContestProblemAPI(APIView):
             self._add_problem_status(request, data)
         else:
             data = ProblemSafeSerializer(contest_problems, many=True, context=submission_state_info).data
-
-        problem_ids = Problem.objects.filter(contest=self.contest).order_by("_id").values_list("id", flat=True)
-        orders = {problem_id: order for order, problem_id in enumerate(problem_ids, 1)}
-        for problem in data:
-            problem["contest_order"] = orders.get(problem["id"])
         return self.success(data)
 
 

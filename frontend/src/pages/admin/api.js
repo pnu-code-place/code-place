@@ -344,6 +344,11 @@ export default {
       data,
     })
   },
+  reorderContestProblems(data) {
+    return ajax("admin/contest/problem/order", "put", {
+      data,
+    })
+  },
   deleteContestProblem(id) {
     return ajax("admin/contest/problem", "delete", {
       params: {

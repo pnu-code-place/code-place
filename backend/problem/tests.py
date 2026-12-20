@@ -21,6 +21,7 @@ from django.core.cache import cache
 from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.apps import apps as django_apps
 from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -44,7 +45,7 @@ from .ai_assistant.client import (CLUSTER_VLLM_CHAT_COMPLETIONS_URL, LOCAL_VLLM_
 from .ai_assistant.chat_hint import GENERAL_MAX_TOKENS, MAX_QUESTION_LENGTH
 from .ai_assistant.stage_hint import stream_problem_hint
 
-from .views.admin import TestCaseAPI
+from .views.admin import ContestProblemAPI, TestCaseAPI
 from .views.oj import AI_HINT_BUCKET, ProblemLLMHintAPI
 from utils.throttling import TokenBucket
 from .utils import parse_problem_template
@@ -1888,6 +1889,73 @@ class ContestProblemAdminTest(APITestCase):
         resp = self.client.get(f"{self.url}?contest_id={contest_id}&id={problem_id}")
         self.assertSuccess(resp)
 
+    def _create_problems(self, count):
+        return [self.test_create_contest_problem()["id"] for _ in range(count)]
+
+    def _ordered_ids(self):
+        resp = self.client.get(f"{self.url}?contest_id={self.contest['id']}")
+        self.assertSuccess(resp)
+        return [problem["id"] for problem in resp.data["data"]["results"]]
+
+    def _reorder(self, problem_ids):
+        return self.client.put(self.reverse("contest_problem_order_admin_api"),
+                               data={"contest_id": self.contest["id"], "problem_ids": problem_ids})
+
+    def test_new_problem_is_added_to_the_end(self):
+        ids = self._create_problems(3)
+        self.assertEqual(self._ordered_ids(), ids)
+        self.assertEqual([Problem.objects.get(id=i).contest_order for i in ids], [1, 2, 3])
+
+    def test_contest_problem_list_is_not_paginated(self):
+        ids = self._create_problems(12)
+        resp = self.client.get(f"{self.url}?contest_id={self.contest['id']}&limit=5&offset=5")
+        self.assertEqual([problem["id"] for problem in resp.data["data"]["results"]], ids)
+        self.assertEqual(resp.data["data"]["total"], 12)
+
+    def test_contest_problem_list_query_count_does_not_grow(self):
+        counts = []
+        for _ in range(2):
+            self._create_problems(3)
+            with CaptureQueriesContext(connection) as queries:
+                self._ordered_ids()
+            counts.append(len(queries))
+        self.assertEqual(counts[0], counts[1])
+
+    def test_edit_keeps_order_and_submission_count_changed_meanwhile(self):
+        problem_id = self._create_problems(1)[0]
+        original = ContestProblemAPI.common_checks
+
+        def change_meanwhile(view, request):
+            Problem.objects.filter(id=problem_id).update(contest_order=3, submission_number=7)
+            return original(view, request)
+
+        data = dict(copy.deepcopy(DEFAULT_PROBLEM_DATA), id=problem_id, contest_id=self.contest["id"], visible=False,
+                    title="edited", rule_type=ProblemRuleType.ACM)
+        with mock.patch.object(ContestProblemAPI, "common_checks", change_meanwhile):
+            self.assertSuccess(self.client.put(self.url, data=data))
+        problem = Problem.objects.get(id=problem_id)
+        self.assertEqual((problem.title, problem.visible), ("edited", False))
+        self.assertEqual((problem.contest_order, problem.submission_number), (3, 7))
+
+    def test_reorder_contest_problems(self):
+        first, second, third = self._create_problems(3)
+        self.assertSuccess(self._reorder([third, first, second]))
+        self.assertEqual(self._ordered_ids(), [third, first, second])
+        self.assertEqual(self._ordered_ids() + self._create_problems(1), self._ordered_ids())
+
+    def test_reorder_rejects_list_that_does_not_match_contest(self):
+        first, second = self._create_problems(2)
+        for problem_ids in ([first], [second, first, first], [second, first, 999999]):
+            with self.subTest(problem_ids=problem_ids):
+                self.assertFailed(self._reorder(problem_ids), "문제 목록이 변경되었습니다. 새로고침 후 다시 시도해 주세요.")
+        self.assertEqual(self._ordered_ids(), [first, second])
+
+    def test_reorder_requires_contest_owner(self):
+        first, second = self._create_problems(2)
+        self.create_admin(email="other@admin.com", username="other-admin")
+        self.assertFailed(self._reorder([second, first]))
+        self.assertEqual(list(Problem.in_contest_order(self.contest["id"]).values_list("id", flat=True)), [first, second])
+
     def test_cannot_delete_problem_of_running_contest(self):
         problem_id = self.test_create_contest_problem()["id"]
         resp = self.client.delete(f"{self.url}?id={problem_id}")
@@ -1949,23 +2017,16 @@ class ContestProblemTest(ProblemCreateTestBase):
         resp = self.client.get(self.url + "?contest_id=" + str(self.contest["id"]))
         self.assertSuccess(resp)
 
-    def _contest_orders(self):
-        resp = self.client.get(self.url + "?contest_id=" + str(self.contest["id"]))
+    def test_contest_problems_follow_contest_order_and_skip_hidden(self):
+        contest = Contest.objects.get(id=self.contest["id"])
+        Problem.objects.filter(id=self.problem.id).update(contest_order=2)
+        last, hidden, first = [self.problem.copy_to(contest, visible=True) for _ in range(3)]
+        for problem, order in ((last, 4), (hidden, 3), (first, 1)):
+            Problem.objects.filter(id=problem.id).update(contest_order=order, visible=problem != hidden)
+        resp = self.client.get(self.url + "?contest_id=" + str(contest.id))
         self.assertSuccess(resp)
-        return {problem["id"]: problem["contest_order"] for problem in resp.data["data"]}
-
-    def test_contest_order_is_kept_when_problem_is_hidden(self):
-        first = self.problem
-        self.add_problem(DEFAULT_PROBLEM_DATA, first.created_by)
-        second, third = [self.add_problem(DEFAULT_PROBLEM_DATA, first.created_by) for _ in range(2)]
-        Problem.objects.filter(id__in=[second.id, third.id]).update(contest_id=self.contest["id"])
-        self.assertEqual(self._contest_orders(), {first.id: 1, second.id: 2, third.id: 3})
-
-        Problem.objects.filter(id=second.id).update(visible=False)
-        self.assertEqual(self._contest_orders(), {first.id: 1, third.id: 3})
-
-        Problem.objects.filter(id=second.id).update(visible=True)
-        self.assertEqual(self._contest_orders(), {first.id: 1, second.id: 2, third.id: 3})
+        self.assertEqual([problem["id"] for problem in resp.data["data"]], [first.id, self.problem.id, last.id])
+        self.assertNotIn("contest_order", resp.data["data"][0])
 
 
 class AddProblemFromPublicProblemAPITest(ProblemCreateTestBase):
@@ -2095,6 +2156,16 @@ class ProblemLineageCopyTest(ProblemCreateTestBase):
             origins = Problem.objects.filter(contest=self.contest_2).values_list("origin_problem_id", flat=True)
             self.assertEqual(list(origins), [first.pk, first.pk])
 
+    def test_copies_keep_source_order_and_go_to_the_end(self):
+        first, second = [self.public.copy_to(self.contest_1, visible=True) for _ in range(2)]
+        Problem.objects.filter(id=first.id).update(contest_order=2)
+        Problem.objects.filter(id=second.id).update(contest_order=1, title="second")
+        existing = self.create_problem_with_custom_field(self.admin).copy_to(self.contest_2, visible=True)
+        self.assertSuccess(self._import(self.contest_1, self.contest_2))
+        copies = list(Problem.in_contest_order(self.contest_2).values_list("title", "contest_order"))
+        self.assertEqual(copies, [(existing.title, 1), ("second", 2), (first.title, 3)])
+        self.assertIsNone(first.copy_to(None, visible=False).contest_order)
+
     def test_reimport_skips_by_lineage(self):
         self._contest_problem(self.contest_1)
         self.assertSuccess(self._import(self.contest_1, self.contest_2))
@@ -2152,6 +2223,23 @@ class ProblemCopyConcurrencyTest(TransactionTestCase):
         responses = self._post_at_once("add_contest_problem_from_public_api", [data, data])
         self.assertEqual(sorted(r["error"] is None for r in responses), [False, True])
         self.assertEqual(Problem.objects.filter(contest=self.contest).count(), 1)
+
+    def test_concurrent_adds_get_different_contest_order(self):
+        others = [ProblemCreateTestBase.create_problem_with_custom_field(self.admin) for _ in range(2)]
+        original_save_base = Problem.save_base
+
+        def slow_save_base(instance, *args, **kwargs):
+            if instance.pk is None:
+                time.sleep(0.3)
+            return original_save_base(instance, *args, **kwargs)
+
+        with mock.patch.object(Problem, "save_base", slow_save_base):
+            responses = self._post_at_once("add_contest_problem_from_public_api", [
+                {"problem_id": problem.id, "contest_id": self.contest.id} for problem in [self.public, *others]
+            ])
+        self.assertEqual([r["error"] for r in responses], [None] * 3)
+        orders = Problem.in_contest_order(self.contest).values_list("contest_order", flat=True)
+        self.assertEqual(list(orders), [1, 2, 3])
 
     def test_concurrent_make_public_creates_one_public_problem(self):
         source = self._contest_problem(self.contest)
@@ -2251,6 +2339,16 @@ class DisplayIdMigrationLinkCopiesTest(TestCase):
         missing = self._problem("t")
         original, copy = self._problem("t", self._files()), self._problem("t", self._files())
         self.assertEqual(self._origins(missing, original, copy), [None, None, original.id])
+
+
+class ContestOrderMigrationTest(SimpleTestCase):
+
+    def test_orders_by_old_number_then_new_problems(self):
+        key = importlib.import_module("problem.migrations.0007_problem_contest_order").legacy_order_key
+        problems = [Problem(_id=index, legacy_id=legacy_id)
+                    for index, legacy_id in enumerate([None, "10", "B", "2", "a", None, "A-2", "A-10"])]
+        self.assertEqual([p.legacy_id for p in sorted(problems, key=key)], ["2", "10", "a", "A-2", "A-10", "B", None, None])
+        self.assertEqual([p._id for p in sorted(problems, key=key)][-2:], [0, 5])
 
 
 class DisplayIdMigrationTitleTest(SimpleTestCase):
