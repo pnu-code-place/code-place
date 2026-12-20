@@ -89,7 +89,7 @@ class DispatcherBase(object):
             return f"{scheme}://{server.ip}:{port}/{endpoint.lstrip('/')}"
         return urljoin(server.service_url, endpoint)
 
-    def _request(self, url, data=None, timeout=300):
+    def _request(self, url, data=None, timeout=300, raise_errors=False):
         kwargs = {"headers": {"X-Judge-Server-Token": self.token}, "timeout": (5, timeout)}
         if data:
             kwargs["json"] = data
@@ -101,6 +101,8 @@ class DispatcherBase(object):
                 return resp.json()
         except Exception:
             logger.exception("Failed to call judge-server")
+            if raise_errors:
+                raise
 
 
 class SPJCompiler(DispatcherBase):

@@ -3,6 +3,8 @@ from copy import deepcopy
 import re
 import signal
 
+import requests
+
 from judge.dispatcher import ChooseJudgeServer, DispatcherBase, process_pending_task
 from options.options import SysOptions
 from problem.utils import parse_problem_template
@@ -156,14 +158,29 @@ class SampleRunner(DispatcherBase):
                 "spj_src": self.problem.spj_code,
             })
 
-        with SampleRunJudgeServer() as server:
-            if server is None:
-                raise SampleRunError("사용 가능한 실행 서버가 없습니다. 잠시 후 다시 시도해주세요.")
-            response = self._request(
-                self._get_target_url(server, "/judge"), data=data, timeout=self.REQUEST_TIMEOUT,
-            )
-        # 슬롯이 비었으니, 실행이 슬롯을 차지하는 동안 대기열에 쌓인 제출을 이어서 채점한다.
-        process_pending_task()
+        slot_used = False
+        try:
+            with SampleRunJudgeServer() as server:
+                if server is None:
+                    raise SampleRunError("사용 가능한 실행 서버가 없습니다. 잠시 후 다시 시도해주세요.")
+                slot_used = True
+                try:
+                    response = self._request(
+                        self._get_target_url(server, "/judge"), data=data,
+                        timeout=self.REQUEST_TIMEOUT, raise_errors=True,
+                    )
+                except requests.exceptions.Timeout:
+                    raise SampleRunError("실행 시간이 너무 오래 걸려 중단되었습니다. 무한 루프가 없는지 확인해주세요.")
+                except requests.exceptions.ConnectionError:
+                    raise SampleRunError("실행 서버에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.")
+                except ValueError:
+                    raise SampleRunError("실행 서버의 응답을 해석하지 못했습니다. 다시 시도해주세요.")
+                except requests.exceptions.RequestException:
+                    raise SampleRunError("실행 서버 요청 중 오류가 발생했습니다. 다시 시도해주세요.")
+        finally:
+            # 슬롯이 비었으니, 실행이 슬롯을 차지하는 동안 대기열에 쌓인 제출을 이어서 채점한다.
+            if slot_used:
+                process_pending_task()
 
         if not isinstance(response, dict):
             raise SampleRunError("실행 서버의 응답을 받지 못했습니다. 다시 시도해주세요.")
