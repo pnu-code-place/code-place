@@ -331,7 +331,7 @@ class RealtimeStatusAPITest(APITestCase):
 
         judge = self.client.get(self.url).data["data"]["judge"]["turnaround"]
 
-        self.assertEqual((judge["median"], judge["max"], judge["slow"]), (4.0, 30.0, False))
+        self.assertEqual((judge["median"], judge["max"]), (4.0, 30.0))
 
 
 class InfraStatusTest(SimpleTestCase):

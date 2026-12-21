@@ -462,12 +462,16 @@ export const m = {
   Realtime_Judge_Time: "채점 소요 시간",
   Realtime_Judge_Time_Sub: "중앙값, 최댓값 {max}",
   Realtime_Judge_Slow: "채점 지연 (중앙값 {seconds})",
+  Realtime_Level_Warning: "주의",
+  Realtime_Level_Danger: "위험",
+  Realtime_Detail_Range: "최근 {timeline}분, {bucket}분 단위",
+  Realtime_Gauge_Caption: "막대의 세로선은 80%(주의), 90%(위험) 기준입니다.",
   Realtime_Seconds_Unit: "초",
   Realtime_AI_Questions: "AI 질문 수",
   Realtime_AI_Questions_Sub:
     "질문 학생 {users}명, 일반 {practice}건, 대회 {contest}건",
   Realtime_Trend_Caption:
-    "제출 수, 정답률, 채점 소요 시간, AI 질문 수는 최근 {recent}분, 현재 접속 학생은 최근 {online}분 기준입니다. 그래프는 최근 {timeline}분의 {bucket}분 단위 추이입니다.",
+    "제출 수, 정답률, 채점 소요 시간, AI 질문 수는 최근 {recent}분, 현재 접속 학생은 최근 {online}분 기준입니다. 그래프는 최근 {timeline}분의 {bucket}분 단위 추이입니다. 카드를 누르면 큰 그래프로 볼 수 있습니다.",
   Realtime_Trend_Tip: "{time}부터 {minutes}분",
   Realtime_All_Normal: "채점 정상",
   Realtime_Waiting: "채점 대기 {count}건",

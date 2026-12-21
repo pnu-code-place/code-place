@@ -38,8 +38,6 @@ STUCK_TOP = 5
 
 # 채점이 끝나지 않은 제출은 맞았는지 틀렸는지 아직 모른다
 UNFINISHED = {JudgeStatus.PENDING, JudgeStatus.JUDGING}
-# shortcut: 기준값은 임의로 정했다. 운영의 채점 소요 시간 분포를 본 뒤 조정한다
-SLOW_JUDGE_SECONDS = 10
 BUCKETS = TIMELINE_MINUTES // BUCKET_MINUTES
 
 
@@ -183,7 +181,6 @@ def collect(now=None):
             "turnaround": {
                 "median": judge_median,
                 "max": round(max(recent_turnaround), 1) if recent_turnaround else None,
-                "slow": judge_median is not None and judge_median >= SLOW_JUDGE_SECONDS,
             },
             "servers": [{
                 "hostname": s.hostname,

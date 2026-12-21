@@ -21,14 +21,33 @@
       </div>
 
       <div class="tiles">
-        <div class="tile" v-for="tile in tiles" :key="tile.key">
+        <div
+          v-for="tile in tiles"
+          :key="tile.key"
+          class="tile"
+          :class="{ selectable: tile.series, selected: selected === tile.key }"
+          :role="tile.series ? 'button' : null"
+          :tabindex="tile.series ? 0 : null"
+          :aria-pressed="tile.series ? String(selected === tile.key) : null"
+          @click="toggle(tile)"
+          @keydown.enter="toggle(tile)"
+        >
           <p class="tile-label">
             {{ tile.label }}
-            <router-link v-if="tile.link" :to="tile.link" class="tile-link"
+            <router-link
+              v-if="tile.link"
+              :to="tile.link"
+              class="tile-link"
+              @click.native.stop
               >{{ $t("m.Realtime_More") }} <i class="el-icon-arrow-right"></i
             ></router-link>
           </p>
-          <p class="tile-value">{{ tile.value }}</p>
+          <p class="tile-value" :class="tile.level">
+            {{ tile.value }}
+            <span v-if="tile.level" class="level-tag"
+              ><i class="el-icon-warning"></i> {{ levelText(tile.level) }}</span
+            >
+          </p>
           <p class="tile-sub">{{ tile.sub }}</p>
           <ECharts
             v-if="tile.series"
@@ -42,6 +61,29 @@
             ></span>
           </div>
         </div>
+      </div>
+      <div v-if="selectedTile" class="detail">
+        <p class="detail-title">
+          {{ selectedTile.label }}
+          <span>{{
+            $t("m.Realtime_Detail_Range", {
+              timeline: s.minutes.timeline,
+              bucket: s.minutes.bucket,
+            })
+          }}</span>
+          <i
+            class="el-icon-close"
+            role="button"
+            tabindex="0"
+            @click="selected = null"
+            @keydown.enter="selected = null"
+          ></i>
+        </p>
+        <ECharts
+          :option="detailOption(selectedTile)"
+          autoresize
+          class="detail-chart"
+        />
       </div>
       <p class="caption">
         {{
@@ -173,68 +215,99 @@
         >{{ $t("m.Realtime_Infra_Grafana") }}</a
       >
       <p v-if="!infra.available" class="empty">{{ infraUnavailableText }}</p>
-      <el-row v-else :gutter="24">
-        <el-col :xs="24" :md="8">
-          <p class="infra-title">{{ $t("m.Realtime_Infra_Services") }}</p>
-          <div class="svc" v-for="w in infra.workloads" :key="w.name">
-            <i
-              :class="w.ok ? 'el-icon-circle-check ok' : 'el-icon-warning bad'"
-            ></i>
-            <span class="svc-name">{{ w.name }}</span>
-            <b :class="{ bad: !w.ok }">{{ w.ready }} / {{ w.desired }}</b>
-            <span v-if="w.restarts_1h" class="svc-restart">{{
-              $t("m.Realtime_Infra_Restarts", { count: w.restarts_1h })
-            }}</span>
+      <template v-else>
+        <p class="infra-title">{{ $t("m.Realtime_Infra_Services") }}</p>
+        <div class="wl-grid">
+          <div
+            v-for="w in infra.workloads"
+            :key="w.name"
+            class="wl"
+            :class="w.ok ? 'ok' : 'bad'"
+          >
+            <p class="wl-name">
+              <i :class="w.ok ? 'el-icon-circle-check' : 'el-icon-warning'"></i>
+              {{ w.name }}
+            </p>
+            <p class="wl-count">{{ w.ready }} / {{ w.desired }}</p>
+            <p class="wl-note">
+              {{
+                w.restarts_1h
+                  ? $t("m.Realtime_Infra_Restarts", { count: w.restarts_1h })
+                  : ""
+              }}
+            </p>
           </div>
-        </el-col>
-        <el-col :xs="24" :md="8">
-          <p class="infra-title">{{ $t("m.Realtime_Infra_Nodes") }}</p>
-          <div class="node" v-for="node in infra.nodes" :key="node.name">
-            <p class="node-name">{{ node.name }}</p>
-            <div class="usage" v-for="u in nodeUsage(node)" :key="u.label">
-              <span class="usage-label">{{ u.label }}</span>
-              <span class="usage-track"
-                ><i
-                  :style="{
-                    width: u.percent + '%',
-                    background: levelColor(u.percent),
-                  }"
-                ></i
-              ></span>
-              <b>{{ u.percent }}%</b>
+        </div>
+
+        <el-row :gutter="24">
+          <el-col :xs="24" :md="12">
+            <p class="infra-title">{{ $t("m.Realtime_Infra_Nodes") }}</p>
+            <div class="node-grid">
+              <div class="node" v-for="node in infra.nodes" :key="node.name">
+                <p class="node-name">{{ node.name }}</p>
+                <div class="usage" v-for="u in nodeUsage(node)" :key="u.label">
+                  <span class="usage-label">{{ u.label }}</span>
+                  <span class="gauge">
+                    <i
+                      :style="{
+                        width: u.percent + '%',
+                        background: levelColor(u.percent),
+                      }"
+                    ></i>
+                    <em class="mark warn"></em><em class="mark danger"></em>
+                  </span>
+                  <b
+                    ><i
+                      v-if="u.percent >= 80"
+                      class="el-icon-warning"
+                      :style="{ color: levelColor(u.percent) }"
+                    ></i>
+                    {{ u.percent }}%</b
+                  >
+                </div>
+              </div>
             </div>
-          </div>
-        </el-col>
-        <el-col :xs="24" :md="8">
-          <p class="infra-title">{{ $t("m.Realtime_Infra_Storage") }}</p>
-          <div class="usage" v-for="v in infra.storage.volumes" :key="v.name">
-            <span class="usage-label wide" :title="v.name">{{ v.name }}</span>
-            <span class="usage-track"
-              ><i
-                :style="{
-                  width: v.percent + '%',
-                  background: levelColor(v.percent),
-                }"
-              ></i
-            ></span>
-            <b>{{ v.percent }}%</b>
-          </div>
-          <p class="store-line">
-            {{ $t("m.Realtime_Infra_DB_Size") }}
-            <b>{{ bytes(infra.storage.db_bytes) }}</b>
-          </p>
-          <p class="store-line">
-            {{ $t("m.Realtime_Infra_Redis") }}
-            <b>{{ bytes(infra.storage.redis_used_bytes) }}</b>
-            /
-            {{
-              infra.storage.redis_max_bytes
-                ? bytes(infra.storage.redis_max_bytes)
-                : $t("m.Realtime_Infra_No_Limit")
-            }}
-          </p>
-        </el-col>
-      </el-row>
+          </el-col>
+          <el-col :xs="24" :md="12">
+            <p class="infra-title">{{ $t("m.Realtime_Infra_Storage") }}</p>
+            <div class="usage" v-for="v in infra.storage.volumes" :key="v.name">
+              <span class="usage-label wide" :title="v.name">{{ v.name }}</span>
+              <span class="gauge">
+                <i
+                  :style="{
+                    width: v.percent + '%',
+                    background: levelColor(v.percent),
+                  }"
+                ></i>
+                <em class="mark warn"></em><em class="mark danger"></em>
+              </span>
+              <b
+                ><i
+                  v-if="v.percent >= 80"
+                  class="el-icon-warning"
+                  :style="{ color: levelColor(v.percent) }"
+                ></i>
+                {{ v.percent }}%</b
+              >
+            </div>
+            <p class="store-line">
+              {{ $t("m.Realtime_Infra_DB_Size") }}
+              <b>{{ bytes(infra.storage.db_bytes) }}</b>
+            </p>
+            <p class="store-line">
+              {{ $t("m.Realtime_Infra_Redis") }}
+              <b>{{ bytes(infra.storage.redis_used_bytes) }}</b>
+              /
+              {{
+                infra.storage.redis_max_bytes
+                  ? bytes(infra.storage.redis_max_bytes)
+                  : $t("m.Realtime_Infra_No_Limit")
+              }}
+            </p>
+          </el-col>
+        </el-row>
+        <p class="caption">{{ $t("m.Realtime_Gauge_Caption") }}</p>
+      </template>
     </Panel>
   </div>
 </template>
@@ -245,6 +318,10 @@ import { JUDGE_STATUS } from "@/utils/constants"
 
 const REFRESH_MS = 15000
 const UNFINISHED = [6, 7]
+// 채점 소요 시간 기준(초). shortcut: 임의로 정한 값이다. 운영 분포를 본 뒤 조정한다
+const JUDGE_WARNING_SECONDS = 5
+const JUDGE_DANGER_SECONDS = 10
+const LEVEL_COLOR = { warning: "#e6a23c", danger: "#f56c6c" }
 
 const EMPTY = {
   generated_at: "",
@@ -269,7 +346,7 @@ const EMPTY = {
   judge: {
     waiting: 0,
     servers: [],
-    turnaround: { median: null, max: null, slow: false },
+    turnaround: { median: null, max: null },
   },
   contests: [],
   accounts: { signups_today: 0, logins_today: 0 },
@@ -297,6 +374,7 @@ export default {
       requestSeq: 0,
       failed: false,
       paused: false,
+      selected: null,
     }
   },
   mounted() {
@@ -324,6 +402,16 @@ export default {
       return this.infra.reason === "not_in_cluster"
         ? this.$t("m.Realtime_Infra_Not_In_Cluster")
         : this.$t("m.Realtime_Infra_Unreachable")
+    },
+    judgeLevel() {
+      const median = this.s.judge.turnaround.median
+      if (median === null || median === undefined) return null
+      if (median >= JUDGE_DANGER_SECONDS) return "danger"
+      if (median >= JUDGE_WARNING_SECONDS) return "warning"
+      return null
+    },
+    selectedTile() {
+      return this.tiles.find((t) => t.key === this.selected && t.series)
     },
     normalServers() {
       return this.s.judge.servers.filter((srv) => srv.status === "normal")
@@ -353,7 +441,7 @@ export default {
           text: this.$t("m.Realtime_Infra_Unreachable"),
         })
       }
-      if (this.s.judge.turnaround.slow) {
+      if (this.judgeLevel === "danger") {
         list.push({
           type: "warning",
           icon: "el-icon-time",
@@ -411,6 +499,7 @@ export default {
           value: sub.count,
           sub: this.$t("m.Realtime_Submissions_Sub", { users: sub.users }),
           series: this.s.timeline.submissions,
+          bar: true,
         },
         {
           key: "accept",
@@ -436,6 +525,8 @@ export default {
                 }),
           series: this.s.timeline.judge_seconds,
           unit: this.$t("m.Realtime_Seconds_Unit"),
+          level: this.judgeLevel,
+          thresholds: [JUDGE_WARNING_SECONDS, JUDGE_DANGER_SECONDS],
         },
         {
           key: "ai",
@@ -448,6 +539,7 @@ export default {
           }),
           series: this.s.timeline.ai_questions,
           link: "/ai-hint-stats",
+          bar: true,
         },
       ]
     },
@@ -508,6 +600,75 @@ export default {
           this.failed = true
         })
     },
+    toggle(tile) {
+      if (!tile.series) return
+      this.selected = this.selected === tile.key ? null : tile.key
+    },
+    levelText(level) {
+      return this.$t(
+        level === "danger"
+          ? "m.Realtime_Level_Danger"
+          : "m.Realtime_Level_Warning",
+      )
+    },
+    // 카드를 누르면 펼쳐지는 큰 그래프. 축과 눈금, 기준선이 있다
+    detailOption(tile) {
+      const unit = tile.unit || ""
+      const minutes = this.s.minutes.bucket
+      const series = {
+        type: tile.bar ? "bar" : "line",
+        data: tile.series,
+        barMaxWidth: 28,
+        symbolSize: 6,
+        lineStyle: { width: 2 },
+        itemStyle: { color: "#409eff", borderRadius: [4, 4, 0, 0] },
+      }
+      if (tile.thresholds) {
+        series.markLine = {
+          silent: true,
+          symbol: "none",
+          label: { formatter: (p) => p.value + unit, color: "#606266" },
+          data: tile.thresholds.map((value, i) => ({
+            yAxis: value,
+            lineStyle: {
+              type: "solid",
+              width: 1,
+              color: i ? LEVEL_COLOR.danger : LEVEL_COLOR.warning,
+            },
+          })),
+        }
+      }
+      return {
+        grid: { left: 48, right: 48, top: 24, bottom: 28 },
+        xAxis: {
+          type: "category",
+          data: this.sparkLabels,
+          axisLine: { lineStyle: { color: "#dcdfe6" } },
+          axisTick: { show: false },
+          axisLabel: { color: "#909399" },
+        },
+        yAxis: {
+          type: "value",
+          min: 0,
+          minInterval: tile.unit ? 0 : 1,
+          // 기준선이 늘 보이도록 위험 기준보다 조금 높게 잡는다
+          ...(tile.thresholds
+            ? { max: (v) => Math.max(v.max, tile.thresholds[1] * 1.2) }
+            : {}),
+          splitLine: { lineStyle: { color: "#ebeef5" } },
+          axisLabel: { color: "#909399", formatter: (v) => v + unit },
+        },
+        tooltip: {
+          trigger: "axis",
+          formatter: (p) =>
+            `${this.$t("m.Realtime_Trend_Tip", {
+              time: p[0].name,
+              minutes,
+            })}: <b>${typeof p[0].value === "number" ? p[0].value + unit : "-"}</b>`,
+        },
+        series: [series],
+      }
+    },
     nodeUsage(node) {
       return [
         { label: this.$t("m.Realtime_Infra_CPU"), percent: node.cpu },
@@ -517,8 +678,8 @@ export default {
     },
     // 사용률이 높을수록 경고색. 80% 주의, 90% 위험
     levelColor(percent) {
-      if (percent >= 90) return "#f56c6c"
-      if (percent >= 80) return "#e6a23c"
+      if (percent >= 90) return LEVEL_COLOR.danger
+      if (percent >= 80) return LEVEL_COLOR.warning
       return "#409eff"
     },
     bytes(value) {
@@ -621,6 +782,24 @@ export default {
   padding: 14px 16px 6px;
   border: 1px solid #ebeef5;
   border-radius: 6px;
+
+  &.selectable {
+    cursor: pointer;
+
+    &:hover {
+      border-color: #c6e2ff;
+    }
+  }
+
+  &.selected {
+    border-color: #409eff;
+    box-shadow: 0 0 0 1px #409eff;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #409eff;
+    outline-offset: 2px;
+  }
 }
 
 .tile-label {
@@ -641,6 +820,54 @@ export default {
   font-size: 32px;
   font-weight: 600;
   line-height: 1.2;
+
+  &.warning {
+    color: #e6a23c;
+  }
+
+  &.danger {
+    color: #f56c6c;
+  }
+}
+
+.level-tag {
+  margin-left: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.detail {
+  margin-top: 12px;
+  padding: 12px 16px 4px;
+  border: 1px solid #ebeef5;
+  border-radius: 6px;
+}
+
+.detail-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #303133;
+  font-weight: 600;
+
+  span {
+    flex: 1;
+    color: #909399;
+    font-size: 12px;
+    font-weight: normal;
+  }
+
+  i {
+    cursor: pointer;
+    color: #909399;
+  }
+}
+
+.detail-chart {
+  width: 100%;
+  height: 240px;
 }
 
 .tile-sub {
@@ -792,38 +1019,65 @@ export default {
   font-weight: 600;
 }
 
-.svc {
-  display: flex;
-  align-items: center;
+.wl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 8px;
-  padding: 3px 0;
-  font-size: 13px;
+  margin-bottom: 20px;
+}
 
-  .ok {
-    color: #67c23a;
+.wl {
+  padding: 8px 10px;
+  border: 1px solid;
+  border-radius: 6px;
+
+  &.ok {
+    background: #f0f9eb;
+    border-color: #e1f3d8;
+
+    i {
+      color: #67c23a;
+    }
   }
 
-  .bad {
-    color: #f56c6c;
-  }
+  &.bad {
+    background: #fef0f0;
+    border-color: #fbc4c4;
 
-  b {
-    font-variant-numeric: tabular-nums;
+    i,
+    .wl-count {
+      color: #f56c6c;
+    }
   }
 }
 
-.svc-name {
-  flex: 1;
+.wl-name {
+  margin: 0;
   color: #606266;
-}
-
-.svc-restart {
-  color: #e6a23c;
   font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.node + .node {
-  margin-top: 10px;
+.wl-count {
+  margin: 2px 0 0;
+  color: #303133;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.wl-note {
+  margin: 0;
+  min-height: 16px;
+  color: #e6a23c;
+  font-size: 11px;
+}
+
+.node-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 4px 20px;
 }
 
 .node-name {
@@ -834,7 +1088,7 @@ export default {
 
 .usage {
   display: grid;
-  grid-template-columns: 52px 1fr 40px;
+  grid-template-columns: 52px 1fr 52px;
   align-items: center;
   gap: 8px;
   padding: 3px 0;
@@ -858,16 +1112,36 @@ export default {
   }
 }
 
-.usage-track {
-  height: 8px;
+.gauge {
+  position: relative;
+  height: 10px;
   border-radius: 4px;
   background: #ebeef5;
-  overflow: hidden;
 
   i {
     display: block;
     height: 100%;
     border-radius: 4px;
+  }
+
+  // 80% 주의, 90% 위험 기준선
+  .mark {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    width: 2px;
+    background: #fff;
+    border-left: 1px solid;
+
+    &.warn {
+      left: 80%;
+      border-color: #e6a23c;
+    }
+
+    &.danger {
+      left: 90%;
+      border-color: #f56c6c;
+    }
   }
 }
 
