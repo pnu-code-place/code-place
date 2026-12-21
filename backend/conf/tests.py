@@ -394,3 +394,11 @@ class InfraStatusTest(SimpleTestCase):
     def test_prometheus_down_is_reported_not_raised(self):
         with mock.patch("conf.infra.requests.get", side_effect=infra.requests.ConnectionError):
             self.assertEqual(infra.collect()["reason"], "prometheus_unreachable")
+
+    @mock.patch.dict("os.environ", {"PROMETHEUS_NAMESPACE": NS})
+    def test_slow_prometheus_stops_at_total_deadline(self):
+        clock = iter(range(0, 100, 3))   # 질의 하나에 3초씩 걸린다고 본다
+        with mock.patch("conf.infra.time.monotonic", side_effect=lambda: next(clock)), \
+                mock.patch("conf.infra.requests.get", side_effect=self.fake_get) as get:
+            self.assertEqual(infra.collect()["reason"], "prometheus_unreachable")
+        self.assertLessEqual(get.call_count, 2)

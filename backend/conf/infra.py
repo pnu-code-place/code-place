@@ -6,6 +6,8 @@ dev와 prod가 같은 Prometheus를 쓰므로, 파드에 마운트된 네임스�
 """
 import logging
 import re
+import threading
+import time
 from collections import defaultdict
 
 import requests
@@ -21,6 +23,9 @@ NAMESPACE_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/namespace"
 CACHE_KEY = "admin:realtime_infra"
 CACHE_SECONDS = 30
 TIMEOUT_SECONDS = 2
+# Prometheus가 죽지 않고 느리기만 할 때 질의마다 제한 시간을 다 쓰면 요청 하나가 오래 붙잡힌다
+TOTAL_SECONDS = 5
+_local = threading.local()
 
 
 def _namespace():
@@ -35,7 +40,10 @@ def _namespace():
 
 
 def _get(path, **params):
-    resp = requests.get(PROMETHEUS_URL + path, params=params, timeout=TIMEOUT_SECONDS)
+    remaining = getattr(_local, "deadline", float("inf")) - time.monotonic()
+    if remaining <= 0:
+        raise requests.Timeout("realtime infra total time exceeded")
+    resp = requests.get(PROMETHEUS_URL + path, params=params, timeout=min(TIMEOUT_SECONDS, remaining))
     resp.raise_for_status()
     body = resp.json()
     if body.get("status") != "success":
@@ -139,6 +147,7 @@ def collect():
     ns = _namespace()
     if not ns:
         return {"available": False, "reason": "not_in_cluster", "grafana_url": GRAFANA_URL}
+    _local.deadline = time.monotonic() + TOTAL_SECONDS
     try:
         return {
             "available": True,

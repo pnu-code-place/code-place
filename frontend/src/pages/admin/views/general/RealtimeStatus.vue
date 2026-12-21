@@ -46,6 +46,8 @@
       <p class="caption">
         {{
           $t("m.Realtime_Trend_Caption", {
+            recent: s.minutes.recent,
+            online: s.online.minutes,
             timeline: s.minutes.timeline,
             bucket: s.minutes.bucket,
           })
@@ -95,7 +97,7 @@
             <el-table-column
               prop="users"
               :label="$t('m.Realtime_Users')"
-              width="70"
+              width="90"
             />
             <el-table-column
               prop="ai_questions"
@@ -388,7 +390,6 @@ export default {
       return list
     },
     tiles() {
-      const { recent } = this.s.minutes
       const sub = this.s.submissions
       const ai = this.s.ai
       const done = sub.count - sub.unfinished
@@ -406,14 +407,14 @@ export default {
         },
         {
           key: "submissions",
-          label: this.$t("m.Realtime_Submissions", { minutes: recent }),
+          label: this.$t("m.Realtime_Submissions"),
           value: sub.count,
           sub: this.$t("m.Realtime_Submissions_Sub", { users: sub.users }),
           series: this.s.timeline.submissions,
         },
         {
           key: "accept",
-          label: this.$t("m.Realtime_Accept_Rate", { minutes: recent }),
+          label: this.$t("m.Realtime_Accept_Rate"),
           value: done ? this.pct(sub.accepted, done) + "%" : "-",
           meter: this.pct(sub.accepted, done),
           sub: done
@@ -431,7 +432,6 @@ export default {
             turnaround.max === null
               ? ""
               : this.$t("m.Realtime_Judge_Time_Sub", {
-                  minutes: recent,
                   max: this.seconds(turnaround.max),
                 }),
           series: this.s.timeline.judge_seconds,
@@ -439,7 +439,7 @@ export default {
         },
         {
           key: "ai",
-          label: this.$t("m.Realtime_AI_Questions", { minutes: recent }),
+          label: this.$t("m.Realtime_AI_Questions"),
           value: ai.questions,
           sub: this.$t("m.Realtime_AI_Questions_Sub", {
             users: ai.users,
@@ -533,7 +533,9 @@ export default {
       return `${v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`
     },
     seconds(value) {
-      return value === null || value === undefined ? "-" : value + "초"
+      return value === null || value === undefined
+        ? "-"
+        : value + this.$t("m.Realtime_Seconds_Unit")
     },
     pct(part, whole) {
       return whole ? Math.round((100 * part) / whole) : 0
