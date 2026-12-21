@@ -480,5 +480,6 @@ export const m = {
   Realtime_Judge_Summary:
     "정상 {normal}대 / 전체 {total}대, 처리 중인 작업 {tasks}건",
   Realtime_Judge_Detail: "자세히 보기",
+  Realtime_More: "AI 조교 현황",
   Realtime_Empty: "최근 기록이 없어요.",
 }

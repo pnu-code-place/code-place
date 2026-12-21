@@ -22,7 +22,12 @@
 
       <div class="tiles">
         <div class="tile" v-for="tile in tiles" :key="tile.key">
-          <p class="tile-label">{{ tile.label }}</p>
+          <p class="tile-label">
+            {{ tile.label }}
+            <router-link v-if="tile.link" :to="tile.link" class="tile-link"
+              >{{ $t("m.Realtime_More") }} <i class="el-icon-arrow-right"></i
+            ></router-link>
+          </p>
           <p class="tile-value">{{ tile.value }}</p>
           <p class="tile-sub">{{ tile.sub }}</p>
           <ECharts
@@ -293,6 +298,7 @@ export default {
             contest: ai.contest,
           }),
           series: this.s.timeline.ai_questions,
+          link: "/ai-hint-stats",
         },
       ]
     },
@@ -440,9 +446,15 @@ export default {
 }
 
 .tile-label {
+  display: flex;
+  justify-content: space-between;
   margin: 0;
   color: #606266;
   font-size: 13px;
+}
+
+.tile-link {
+  font-size: 12px;
 }
 
 .tile-value {
