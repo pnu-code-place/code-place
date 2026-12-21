@@ -90,7 +90,7 @@
     <!-- 입력 영역 -->
     <footer class="drawer-footer">
       <!-- 대회 단계 힌트 -->
-      <div v-if="isContestMode" class="stage-box">
+      <div v-if="isStageMode" class="stage-box">
         <span v-if="isAdminRole" class="stage-count">
           {{ $t("m.AI_Assistant_Admin_Unlimited") }}
         </span>
@@ -122,7 +122,7 @@
         </button>
       </div>
 
-      <!-- 일반 문제 자유 질문 -->
+      <!-- 자유 질문 -->
       <template v-else>
         <div
           class="input-box"
@@ -147,6 +147,21 @@
           ></textarea>
 
           <div class="input-controls">
+            <!-- 대화형 대회는 남은 횟수 표시 -->
+            <span
+              v-if="isContestMode"
+              class="remaining-count"
+              :class="{ exhausted: hintsExhausted }"
+            >
+              {{
+                isAdminRole
+                  ? $t("m.AI_Assistant_Admin_Unlimited")
+                  : $t("m.AI_Assistant_Remaining", {
+                      remaining: problemHintsRemaining,
+                      limit: questionLimit,
+                    })
+              }}
+            </span>
             <span
               class="length-counter"
               :class="{ over: inputTooLong }"
@@ -184,6 +199,7 @@ import { mapGetters } from "vuex"
 import { renderAIMarkdown } from "./aiAssistantMarkdown"
 import { aiHintErrorText } from "./aiAssistantErrors"
 
+// 힌트형 대회의 문제당 횟수, 대화형은 대회 설정값 사용
 const CONTEST_HINT_LIMIT = 5
 const MAX_QUESTION_LENGTH = 500
 
@@ -218,6 +234,8 @@ export default {
       messages: [],
       activeStream: null,
       problemHintsUsed: 0,
+      // 기록 조회 응답의 문제당 최대 횟수
+      serverLimit: null,
       isComposing: false,
       // 위로 스크롤해 읽는 중이면 자동 스크롤 중지
       stickToBottom: true,
@@ -232,8 +250,26 @@ export default {
       return !!this.contestID
     },
 
+    contest() {
+      return this.$store.state.contest.contest
+    },
+
+    // 대화형 대회, 일반 문제처럼 질문을 입력
+    isContestChatMode() {
+      return (
+        this.isContestMode &&
+        !!this.contest &&
+        this.contest.ai_assistant_mode === "chat"
+      )
+    },
+
+    // 힌트형 대회, 버튼으로 단계 힌트 요청
+    isStageMode() {
+      return this.isContestMode && !this.isContestChatMode
+    },
+
     bubbleLines() {
-      const keys = this.isContestMode
+      const keys = this.isStageMode
         ? ["Contest_Bubble_1", "Contest_Bubble_2", "Contest_Bubble_3"]
         : ["Bubble_1", "Bubble_2", "Bubble_3"]
       return keys.map((k) => this.$t(`m.AI_Assistant_Empty_${k}`))
@@ -241,7 +277,12 @@ export default {
 
     // 일반 문제는 횟수 제한 없음
     questionLimit() {
-      return this.isContestMode ? CONTEST_HINT_LIMIT : null
+      if (!this.isContestMode) return null
+      if (this.isStageMode) return CONTEST_HINT_LIMIT
+      return (
+        this.serverLimit ||
+        (this.contest && this.contest.ai_assistant_chat_limit)
+      )
     },
 
     maxQuestionLength() {
@@ -275,14 +316,14 @@ export default {
 
     canSend() {
       if (this.hintsExhausted || this.isLoading) return false
-      if (this.isContestMode) return true
+      if (this.isStageMode) return true
       return this.inputLength > 0 && !this.inputTooLong
     },
 
     renderMessages() {
       return this.messages.map((m) => {
         if (m.role === "assistant" && !m.thinking && !m.error) {
-          if (this.isContestMode) {
+          if (this.isStageMode) {
             const parsed = this.parseHint(m.text)
             return {
               ...m,
@@ -309,6 +350,7 @@ export default {
       this.isLoading = false
       this.messages = []
       this.problemHintsUsed = 0
+      this.serverLimit = null
       if (this.visible) {
         this.fetchHintHistory()
       }
@@ -403,6 +445,7 @@ export default {
             (log) => log.hint_content && log.hint_content.trim() !== "",
           )
           this.problemHintsUsed = logs.length
+          this.serverLimit = data.limit || null
 
           // 이번에 주고받은 대화가 없을 때만 기록으로 채움
           const hasLiveMessages = this.messages.some(
@@ -458,8 +501,8 @@ export default {
       this.closeStream()
       this.isLoading = true
 
-      // 대회는 질문 없이 다음 단계 힌트만 요청
-      if (!this.isContestMode) {
+      // 힌트형 대회는 질문 없이 다음 단계 힌트만 요청
+      if (!this.isStageMode) {
         this.questionInput = ""
         this.adjustInputHeight()
         this.messages.push({
@@ -537,11 +580,12 @@ export default {
         },
       }
 
-      // 일반 문제 자유 질문
-      if (!this.isContestMode) {
+      // 자유 질문, 일반 문제와 대화형 대회
+      if (!this.isStageMode) {
         this.activeStream = api.chatAIHint(
           {
             problemID: this.problemID,
+            contestID: this.contestID,
             question: text,
             code: this.code,
             language: this.language,
@@ -551,7 +595,7 @@ export default {
         return
       }
 
-      // 대회 5단계 힌트
+      // 힌트형 대회 5단계 힌트
       this.activeStream = api.stageAIHint(
         {
           problemID: this.problemID,
@@ -1388,6 +1432,19 @@ export default {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.remaining-count {
+  font-size: 11px;
+  color: var(--ai-assistant-muted-text-color);
+  white-space: nowrap;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+
+  &.exhausted {
+    color: var(--ai-assistant-error-text-color);
+    font-weight: 600;
+  }
 }
 
 .length-counter {
