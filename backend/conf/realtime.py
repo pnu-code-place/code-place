@@ -6,6 +6,7 @@ Super Admin 이 수업이나 대회 중에 띄워 두고 보는 화면용이다.
 - AI 질문의 일반, 대회 구분은 `mode` 가 아니라 문제가 대회 문제인지로 나눈다(AI 조교 현황 참고).
 - 결과는 10초 캐시한다. 관리자가 여럿 띄워 둬도 10초에 한 번만 계산한다.
 - 최근 60분 제출과 AI 질문을 한 번씩만 읽고, 요약, 5분 단위 추이, 막힌 문제를 거기서 함께 계산한다.
+- 지금 접속 중인 학생은 `utils/online.py`가 남긴 분 단위 기록으로 센다. 최근 5분 안에 활동한 로그인 학생이다.
 """
 from collections import defaultdict
 from datetime import timedelta
@@ -19,6 +20,7 @@ from contest.models import Contest
 from problem.models import Problem, ProblemAIHintLog
 from submission.models import JudgeStatus, Submission
 from utils.api import APIView
+from utils import online
 from utils.cache import cache
 from utils.constants import CacheKey
 
@@ -117,6 +119,12 @@ def collect(now=None):
             contest_subs[contest_id]["users"].add(user_id)
     running = Contest.objects.filter(visible=True, start_time__lte=now, end_time__gt=now).order_by("end_time")
 
+    # 접속 학생은 분 단위로 기록돼 있다. 5분 칸 경계가 제출 추이와 1분 안쪽으로 어긋날 수 있다
+    end = online.minute_of(now.timestamp())
+    n = TIMELINE_MINUTES // BUCKET_MINUTES
+    online_users = online.count_users(
+        [(end - (n - i) * BUCKET_MINUTES + 1, end - (n - 1 - i) * BUCKET_MINUTES) for i in range(n)])
+
     today = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
     students = User.objects.filter(admin_type=AdminType.REGULAR_USER)
 
@@ -138,9 +146,11 @@ def collect(now=None):
             "practice": sum(1 for log in recent_logs if log[3] is None),
             "contest": sum(1 for log in recent_logs if log[3] is not None),
         },
+        "online": {"now": online_users[-1], "minutes": BUCKET_MINUTES},
         "timeline": {
             "submissions": _bucket_counts([s[0] for s in subs], now),
             "ai_questions": _bucket_counts([log[0] for log in logs], now),
+            "online_users": online_users,
         },
         "stuck_problems": _stuck_problems(subs, logs, now),
         "judge": {

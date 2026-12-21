@@ -182,7 +182,8 @@ const EMPTY = {
     by_language: [],
   },
   ai: { questions: 0, users: 0, practice: 0, contest: 0 },
-  timeline: { submissions: [], ai_questions: [] },
+  online: { now: 0, minutes: 5 },
+  timeline: { submissions: [], ai_questions: [], online_users: [] },
   stuck_problems: [],
   judge: { waiting: 0, servers: [] },
   contests: [],
@@ -272,16 +273,23 @@ export default {
           ],
         },
         {
-          title: this.$t("m.Realtime_Today"),
+          title: this.$t("m.Realtime_Access"),
           cards: [
             {
-              label: this.$t("m.Realtime_Signups"),
-              value: this.s.accounts.signups_today,
-              note: "",
+              label: this.$t("m.Realtime_Online"),
+              value: this.s.online.now,
+              note: this.$t("m.Realtime_Online_Note", {
+                minutes: this.s.online.minutes,
+              }),
             },
             {
               label: this.$t("m.Realtime_Logins"),
               value: this.s.accounts.logins_today,
+              note: "",
+            },
+            {
+              label: this.$t("m.Realtime_Signups"),
+              value: this.s.accounts.signups_today,
               note: "",
             },
           ],
@@ -300,9 +308,10 @@ export default {
       )
       const subLabel = this.$t("m.Realtime_Submissions")
       const aiLabel = this.$t("m.Realtime_AI_Questions")
+      const onlineLabel = this.$t("m.Realtime_Online_Series")
       return {
         tooltip: { trigger: "axis" },
-        legend: { data: [subLabel, aiLabel] },
+        legend: { data: [subLabel, aiLabel, onlineLabel] },
         grid: { left: 40, right: 20, top: 36, bottom: 28 },
         xAxis: { type: "category", data: labels },
         yAxis: { type: "value", minInterval: 1 },
@@ -321,6 +330,13 @@ export default {
             smooth: true,
             data: this.s.timeline.ai_questions,
             itemStyle: { color: "#e6a23c" },
+          },
+          {
+            name: onlineLabel,
+            type: "line",
+            smooth: true,
+            data: this.s.timeline.online_users,
+            itemStyle: { color: "#67c23a" },
           },
         ],
       }

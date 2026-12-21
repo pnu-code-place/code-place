@@ -9,6 +9,7 @@ from options.options import SysOptions
 from problem.models import AIHintMode, ProblemAIHintLog
 from problem.tests import ProblemCreateTestBase
 from submission.models import JudgeStatus, Submission
+from utils import online
 from utils.cache import cache
 from utils.api.tests import APITestCase
 from .models import JudgeServer
@@ -258,6 +259,9 @@ class RealtimeStatusAPITest(APITestCase):
         self.problem = ProblemCreateTestBase.create_problem_with_custom_field(self.admin, _id="RT-1")
         self.url = self.reverse("realtime_status_api")
         cache.delete(CACHE_KEY)
+        now_minute = online.minute_of()
+        for m in range(now_minute - 61, now_minute + 2):
+            cache.delete(online.KEY.format(m))
 
     def submit(self, user, result, minutes_ago):
         s = Submission.objects.create(user_id=user.id, username=user.username, problem=self.problem,
@@ -304,3 +308,14 @@ class RealtimeStatusAPITest(APITestCase):
         cache.delete(CACHE_KEY)
         self.assertEqual(self.client.get(self.url).data["data"]["submissions"]["count"],
                          first["submissions"]["count"] + 1)
+
+    def test_online_students(self):
+        other = self.create_user(email="o@test.com", username="other", password="test1234!", login=False)
+        online.record(self.student.id)
+        online.record(other.id)
+        online.record(self.student.id)
+
+        data = self.client.get(self.url).data["data"]
+
+        self.assertEqual(data["online"]["now"], 2)
+        self.assertEqual(data["timeline"]["online_users"][-1], 2)
