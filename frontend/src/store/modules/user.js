@@ -3,6 +3,7 @@ import api from "@oj/api"
 import storage from "@/utils/storage"
 import i18n from "@/i18n"
 import { STORAGE_KEY, USER_TYPE, PROBLEM_PERMISSION } from "@/utils/constants"
+import { setAnalyticsUserId } from "@/utils/analytics"
 
 const state = {
   profile: {},
@@ -40,6 +41,7 @@ const mutations = {
       i18n.locale = profile.language
     }
     storage.set(STORAGE_KEY.AUTHED, !!profile.user)
+    setAnalyticsUserId(profile.user && profile.user.id)
   },
   resolveProfile(state) {
     state.profileResolved = true

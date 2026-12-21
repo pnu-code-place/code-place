@@ -5,16 +5,18 @@ import uuid
 from datetime import datetime, timezone as datetime_timezone
 
 from django.conf import settings
+from django.contrib import auth
 from django.contrib.auth import user_logged_in
 from django.db import connection
 from django.dispatch import receiver
 from django.utils.timezone import now
 from django.utils.deprecation import MiddlewareMixin
 
+from utils import online
 from utils.api import JSONResponse
 from utils.observability_context import reset_request_id, set_request_id
 from utils.observability_metrics import HTTP_REQUEST_DURATION_SECONDS, HTTP_REQUESTS_TOTAL
-from account.models import User
+from account.models import AdminType, User
 
 request_logger = logging.getLogger("codeplace.request")
 MAX_REQUEST_ID_LENGTH = 128
@@ -109,6 +111,15 @@ class APITokenAuthMiddleware(MiddlewareMixin):
                 pass
 
 
+class DisabledUserLogoutMiddleware(MiddlewareMixin):
+    """비활성화된 계정은 남아 있는 세션으로도 더 쓰지 못하게 로그아웃시킨다"""
+
+    def process_request(self, request):
+        user = request.user
+        if user.is_authenticated and user.is_disabled:
+            auth.logout(request)
+
+
 class SessionRecordMiddleware(MiddlewareMixin):
 
     def process_request(self, request):
@@ -146,6 +157,9 @@ class SessionRecordMiddleware(MiddlewareMixin):
             if activity_is_stale:
                 session["last_activity"] = current_time
                 session.modified = True
+                # 실시간 현황의 '지금 접속 중'. 활동 시각 갱신과 같은 주기로만 기록한다
+                if request.user.admin_type == AdminType.REGULAR_USER:
+                    online.record(request.user.id)
 
 
 @receiver(user_logged_in)
@@ -158,7 +172,7 @@ def add_session_key(sender, request, user, **kwargs):
 class AdminRoleRequiredMiddleware(MiddlewareMixin):
 
     def process_request(self, request):
-        path = request.path_info
+        path = request.path_info.lower()
         if path.startswith("/admin/") or path.startswith("/api/admin/"):
             if not (request.user.is_authenticated and request.user.is_admin_role()):
                 status = 401 if not request.user.is_authenticated else 403

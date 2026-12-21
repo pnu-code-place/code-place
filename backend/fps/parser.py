@@ -123,13 +123,19 @@ class FPSParser(object):
         return problem
 
 
+IMAGE_SUFFIXES = {".gif", ".jpg", ".jpeg", ".bmp", ".png", ".webp"}
+
+
 class FPSHelper(object):
 
     def save_image(self, problem, base_dir, base_url):
         _problem = copy.deepcopy(problem)
         for img in _problem["images"]:
             name = "".join(random.choice(string.ascii_lowercase + string.digits) for _ in range(12))
-            ext = os.path.splitext(img["src"])[1]
+            ext = os.path.splitext(img["src"])[1].lower()
+            # 문제 묶음 안 이미지도 같은 도메인에서 서비스되므로 이미지 확장자만 저장한다
+            if ext not in IMAGE_SUFFIXES:
+                continue
             file_name = name + ext
             with open(os.path.join(base_dir, file_name), "wb") as f:
                 f.write(img["blob"])

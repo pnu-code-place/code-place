@@ -104,6 +104,7 @@
 </template>
 
 <script>
+import { trackEvent } from "@/utils/analytics"
 import { DIFFICULTY_MAP, FIELD_MAP } from "../../../../../../utils/constants"
 import CustomIconBtn from "../../../../components/buttons/CustomIconBtn.vue"
 
@@ -131,15 +132,30 @@ export default {
   },
   methods: {
     filterByCategory(categoryName) {
+      trackEvent("problem_filter", {
+        filter_type: "tag",
+        filter_value: categoryName || "all",
+      })
       this.$emit("update-query", { tag: categoryName, page: 1 })
     },
     filterByDifficulty(difficulty) {
+      trackEvent("problem_filter", {
+        filter_type: "difficulty",
+        filter_value: difficulty || "all",
+      })
       this.$emit("update-query", { difficulty, page: 1 })
     },
     filterByField(field) {
+      trackEvent("problem_filter", {
+        filter_type: "area",
+        filter_value: field === "" ? "all" : FIELD_MAP[field].value,
+      })
       this.$emit("update-query", { field, page: 1 })
     },
     filterByKeyword() {
+      if (this.localKeyword) {
+        trackEvent("search", { search_term: this.localKeyword })
+      }
       this.$emit("update-query", { keyword: this.localKeyword, page: 1 })
     },
     pickOne() {

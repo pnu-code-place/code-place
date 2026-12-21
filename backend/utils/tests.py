@@ -13,7 +13,10 @@ from utils.observability_context import get_request_id
 from utils.observability_metrics import CodePlaceCollector, record_judge_task_outcome
 from utils import observability_tracing
 from utils.testcase_cache import TestCaseCacheManager
-from utils.throttling import TokenBucket
+from utils import online
+from utils.throttling import TokenBucket, failure_count
+from utils.api.tests import APITestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
 
 
 class TokenBucketTest(SimpleTestCase):
@@ -25,6 +28,16 @@ class TokenBucketTest(SimpleTestCase):
         bucket = TokenBucket("1", capacity=10, fill_rate=1, default_capacity=10, redis_conn=redis_conn)
 
         self.assertEqual(bucket._last_capacity, 7.0)
+
+    def test_rejects_pickled_objects_from_redis(self):
+        # 조작된 Redis 값으로 임의 객체가 만들어지면 안 된다
+        redis_conn = MagicMock()
+        redis_conn.hget.side_effect = [pickle.dumps(os.getcwd)]
+
+        bucket = TokenBucket("1", capacity=10, fill_rate=1, default_capacity=10, redis_conn=redis_conn)
+
+        with self.assertRaises(pickle.UnpicklingError):
+            bucket._last_capacity
 
     def test_reads_pickled_byte_values_from_django_redis_hash(self):
         redis_conn = MagicMock()
@@ -519,3 +532,79 @@ class TestTestCaseCacheManager(TestCase):
             self.assertTrue(mock_path_join.called)
             # 최소 2번은 호출되어야 함 (input, output 파일 경로)
             self.assertGreaterEqual(mock_path_join.call_count, 2)
+
+
+class FailureCountTest(SimpleTestCase):
+
+    def test_non_integer_value_counts_as_zero(self):
+        with patch("utils.throttling.cache.get", return_value="abcdef"):
+            self.assertEqual(failure_count("login_failures:x"), 0)
+
+
+class FileUploadAPITest(APITestCase):
+
+    def test_html_upload_is_rejected(self):
+        self.create_school_fixtures(college_id=1, college_name="Test", department_id=1, department_name="Test")
+        self.create_admin()
+        file = SimpleUploadedFile("page.html", b"<script>alert(1)</script>", content_type="text/html")
+        resp = self.client.post(self.reverse("upload_file"), {"file": file})
+        self.assertFalse(resp.json()["success"])
+
+
+class ActiveContentUploadTest(TestCase):
+    """업로드 파일은 사이트와 같은 도메인에서 서비스되므로 실행 가능한 형식은 막는다"""
+
+    def setUp(self):
+        from account.models import User, AdminType
+        self.admin = User.objects.create(username="admin", email="a@pusan.ac.kr", admin_type=AdminType.ADMIN)
+        self.client.force_login(self.admin)
+
+    def test_upload_file_rejects_svg_and_html(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        for name in ["x.svg", "x.HTML", "x.xhtml"]:
+            f = SimpleUploadedFile(name, b"<svg xmlns='http://www.w3.org/2000/svg'/>")
+            resp = self.client.post("/api/admin/upload_file", {"file": f})
+            self.assertFalse(resp.json()["success"], name)
+
+    def test_upload_file_accepts_pdf(self):
+        import tempfile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        with tempfile.TemporaryDirectory() as d, override_settings(UPLOAD_DIR=d):
+            resp = self.client.post("/api/admin/upload_file", {"file": SimpleUploadedFile("a.pdf", b"%PDF")})
+        self.assertTrue(resp.json()["success"])
+
+    def test_fps_save_image_skips_non_image(self):
+        import tempfile
+        from fps.parser import FPSHelper
+        problem = {"images": [{"src": "x.svg", "blob": b"<svg/>"}, {"src": "y.png", "blob": b"png"}],
+                   "description": '<embed src="x.svg"><img src="y.png">', "input": "", "output": ""}
+        with tempfile.TemporaryDirectory() as d:
+            result = FPSHelper().save_image(problem, d, "/public/upload")
+            saved = os.listdir(d)
+        self.assertEqual(len(saved), 1)
+        self.assertTrue(saved[0].endswith(".png"))
+        self.assertIn('src="x.svg"', result["description"])
+
+
+class OnlineUsersTest(SimpleTestCase):
+    # 2001년 시각을 써서 실제 접속 기록 키와 겹치지 않게 한다
+    BASE = 1_000_000_000
+
+    def setUp(self):
+        base = online.minute_of(self.BASE)
+        for m in range(base - 10, base + 1):
+            cache.delete(online.KEY.format(m))
+
+    def test_counts_distinct_users_per_window(self):
+        online.record(1, self.BASE)
+        online.record(1, self.BASE)
+        online.record(2, self.BASE - 120)
+        online.record(3, self.BASE - 600)
+        m = online.minute_of(self.BASE)
+
+        self.assertEqual(online.count_users([(m - 4, m), (m - 10, m - 5)]), [2, 1])
+
+    def test_record_failure_does_not_raise(self):
+        with patch("utils.online.cache") as broken:
+            broken.pipeline.side_effect = ConnectionError
+            online.record(1, self.BASE)

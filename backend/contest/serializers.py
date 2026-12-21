@@ -1,6 +1,7 @@
 from account.models import User
 from submission.models import Submission
 from utils.api import UsernameSerializer, serializers
+from utils.constants import AIHintMode, CONTEST_CHAT_LIMIT_MAX
 
 from .models import Contest, ContestAnnouncement, ContestRuleType
 from .models import ACMContestRank, OIContestRank
@@ -29,6 +30,8 @@ class CreateConetestSeriaizer(serializers.Serializer):
     allow_paste = serializers.BooleanField()
     allowed_ip_ranges = serializers.ListField(child=serializers.CharField(max_length=32), allow_empty=True)
     ai_assistant_enabled = serializers.BooleanField(default=False)
+    ai_assistant_mode = serializers.ChoiceField(choices=AIHintMode.choices(), required=False)
+    ai_assistant_chat_limit = serializers.IntegerField(min_value=1, max_value=CONTEST_CHAT_LIMIT_MAX, required=False)
     sample_run_enabled = serializers.BooleanField(default=False)
 
 
@@ -44,6 +47,8 @@ class EditConetestSeriaizer(serializers.Serializer):
     allow_paste = serializers.BooleanField()
     allowed_ip_ranges = serializers.ListField(child=serializers.CharField(max_length=32))
     ai_assistant_enabled = serializers.BooleanField(required=False)
+    ai_assistant_mode = serializers.ChoiceField(choices=AIHintMode.choices(), required=False)
+    ai_assistant_chat_limit = serializers.IntegerField(min_value=1, max_value=CONTEST_CHAT_LIMIT_MAX, required=False)
     sample_run_enabled = serializers.BooleanField(required=False)
 
 
@@ -51,6 +56,8 @@ class ContestAdminSerializer(serializers.ModelSerializer):
     created_by = UsernameSerializer()
     status = serializers.CharField()
     contest_type = serializers.CharField()
+    # OI 대회는 저장된 값과 상관없이 꺼진 값으로 내려감
+    ai_assistant_enabled = serializers.BooleanField(source="ai_assistant_available")
 
     class Meta:
         model = Contest

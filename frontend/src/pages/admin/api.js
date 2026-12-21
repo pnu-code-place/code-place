@@ -375,6 +375,9 @@ export default {
   getDashboardInfo() {
     return ajax("admin/dashboard_info", "get")
   },
+  getRealtimeStatus() {
+    return ajax("admin/realtime_status", "get")
+  },
   getAIHintStats(start, end) {
     return ajax("admin/ai_hint_stats", "get", {
       params: { start, end },

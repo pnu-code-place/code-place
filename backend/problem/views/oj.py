@@ -5,13 +5,14 @@ import time
 
 from django.db import transaction
 from django.db.models import Case, Count, ExpressionWrapper, F, FloatField, IntegerField, Q, Value, When
-from django.http import HttpResponseBadRequest, HttpResponseNotFound, StreamingHttpResponse
+from django.http import StreamingHttpResponse
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 
 from account.decorators import (check_contest_permission, check_contest_password, scheduler_only)
 from utils.constants import CONTEST_PASSWORD_SESSION_KEY
 from account.models import UserProfile, UserScore
+from contest.ai_hint_penalty import sync_ai_hint_penalty
 from contest.models import Contest, ContestRuleType, ContestStatus, ContestType
 from submission.models import JudgeStatus, Submission
 from utils.api import APIView
@@ -47,7 +48,7 @@ class PickOneAPI(APIView):
         problems = Problem.objects.filter(contest_id__isnull=True, visible=True)
         count = problems.count()
         if count == 0:
-            return self.error("No problem to pick")
+            return self.success(None)
         problem = problems[random.randint(0, count - 1)]
         if request.GET.get("summary"):
             return self.success(MostDifficultProblemSerializer(problem).data)
@@ -86,8 +87,6 @@ class BonusProblemAPI(APIView):
 
     def get(self, request):
         bonus_problems = Problem.objects.filter(contest_id__isnull=True, visible=True, is_bonus=True)
-        if not bonus_problems:
-            return HttpResponseNotFound("No bonus problem")
         return self.success(RecommendBonusProblemSerializer(bonus_problems, many=True).data)
 
 
@@ -205,6 +204,24 @@ class ProblemAPI(APIView):
         return self.success(data)
 
 
+def check_ai_contest_access(request, contest_id):
+    """AI 조교가 대회 문제에 접근할 수 있는지 확인, (대회, 막힌 이유 문구) 반환"""
+    try:
+        contest = Contest.objects.select_related("created_by").get(id=contest_id, visible=True)
+    except (Contest.DoesNotExist, ValueError, TypeError):
+        return None, AIHintMessage.CONTEST_NOT_FOUND
+
+    if request.user.is_contest_admin(contest):
+        return contest, None
+    if contest.contest_type == ContestType.PASSWORD_PROTECTED_CONTEST and not check_contest_password(
+        request.session.get(CONTEST_PASSWORD_SESSION_KEY, {}).get(contest.id), contest.password,
+    ):
+        return None, AIHintMessage.CONTEST_PASSWORD_INVALID
+    if contest.status == ContestStatus.CONTEST_NOT_START:
+        return None, AIHintMessage.CONTEST_NOT_STARTED
+    return contest, None
+
+
 # 답변 중 표시 만료 시간, 스트리밍 중 주기적으로 연장
 AI_HINT_BUSY_TTL_SEC = 60
 AI_HINT_BUSY_TOUCH_SEC = 20
@@ -313,16 +330,44 @@ class ProblemLLMHintAPI(APIView):
             if hint_log:
                 hint_log.hint_content = full_text
                 hint_log.save(update_fields=['hint_content'])
+                ProblemLLMHintAPI._sync_contest_penalty(hint_log)
             return True
 
         if hint_log:
             hint_log.delete()
         return False
 
+    @staticmethod
+    def _sync_contest_penalty(hint_log):
+        """답변 중에 이미 정답 처리된 대회 문제면 순위 벌점에 이 답변을 반영"""
+        contest = hint_log.problem.contest
+        if not contest:
+            return
+        try:
+            sync_ai_hint_penalty(contest, hint_log.user_id, hint_log.problem_id)
+        except Exception:
+            # 벌점 반영 실패가 답변 전달을 막지 않도록 기록만 남김
+            logger.exception("Failed to sync AI hint penalty for hint log %s", hint_log.id)
+
     def _error_response(self, message, err="llm-hint-unavailable", metric_status=None, scope="practice", extra=None):
         if metric_status:
             self._record_outcome(metric_status, scope)
         return self._streaming_response(self._error_events(message, err=err, extra=extra))
+
+    def _get_contest(self, request, contest_id, mode, scope):
+        """대회 접근 조건과 AI 조교 설정 확인, (대회, 오류 응답) 반환"""
+        contest, message = check_ai_contest_access(request, contest_id)
+        if message:
+            return None, self._error_response(
+                message, err="permission-denied", metric_status="permission_denied", scope=scope,
+            )
+        if not contest.ai_assistant_available:
+            return None, self._error_response(AIHintMessage.CONTEST_AI_DISABLED, metric_status="disabled", scope=scope)
+        if contest.ai_assistant_mode != mode:
+            return None, self._error_response(
+                AIHintMessage.CONTEST_AI_MODE_MISMATCH, metric_status="disabled", scope=scope,
+            )
+        return contest, None
 
     def get(self, request):
         scope = "contest" if request.GET.get("contest_id") else "practice"
@@ -347,54 +392,21 @@ class ProblemLLMHintAPI(APIView):
         raw_user_code = request.GET.get("user_code") or ""
         user_code = raw_user_code[:stage_hint.MAX_USER_CODE_LENGTH] if raw_user_code else None
       
-        # 단계 힌트는 대회 문제만, 자유 질문은 일반 문제만 가능
+        # 단계 힌트는 힌트형 대회 문제만 가능
         if not contest_id:
             return self._error_response(AIHintMessage.STAGE_CONTEST_ONLY, metric_status="bad_request", scope=scope)
 
+        contest, error_response = self._get_contest(request, contest_id, AIHintMode.STAGE, scope)
+        if error_response:
+            return error_response
+
         try:
-            contest = Contest.objects.select_related("created_by").get(id=contest_id, visible=True)
-        except Contest.DoesNotExist:
-            return self._error_response(
-                AIHintMessage.CONTEST_NOT_FOUND,
-                err="permission-denied",
-                metric_status="permission_denied",
-                scope=scope,
-            )
-
-        if not request.user.is_contest_admin(contest):
-            if contest.contest_type == ContestType.PASSWORD_PROTECTED_CONTEST:
-                if not check_contest_password(
-                    request.session.get(CONTEST_PASSWORD_SESSION_KEY, {}).get(contest.id),
-                    contest.password,
-                ):
-                    return self._error_response(
-                        AIHintMessage.CONTEST_PASSWORD_INVALID,
-                        err="permission-denied",
-                        metric_status="permission_denied",
-                        scope=scope,
-                    )
-
-            if contest.status == ContestStatus.CONTEST_NOT_START:
-                return self._error_response(
-                    AIHintMessage.CONTEST_NOT_STARTED,
-                    err="permission-denied",
-                    metric_status="permission_denied",
-                    scope=scope,
-                )
-
-        if not contest.ai_assistant_enabled:
-            return self._error_response(
-                AIHintMessage.CONTEST_AI_DISABLED,
-                metric_status="disabled",
-                scope=scope,
-            )
-        try:
-            problem = Problem.objects.get(_id=problem_id, contest_id=contest_id, visible=True)
+            problem = Problem.objects.get(_id=problem_id, contest_id=contest.id, visible=True)
         except Problem.DoesNotExist:
             return self._error_response(AIHintMessage.PROBLEM_NOT_FOUND, metric_status="problem_not_found", scope=scope)
 
         hint_log, previous_hints, error_response = self._reserve_hint_log(
-            request, problem, scope, mode=AIHintMode.STAGE, code=user_code
+            request, problem, scope, mode=AIHintMode.STAGE, limit=HINT_LIMIT_PER_PROBLEM, code=user_code
         )
         if error_response:
             return error_response
@@ -407,8 +419,17 @@ class ProblemLLMHintAPI(APIView):
         )
 
     def post(self, request):
-        # 일반 문제 자유 질문, 대회 문제는 GET 5단계 힌트 사용
-        scope = "practice"
+        # 자유 질문, 일반 문제와 대화형 대회 문제에서 사용
+        data = request.data
+        # 본문이 객체가 아니거나 글자여야 할 값이 글자가 아니면 형식 오류로 안내
+        if (
+            not isinstance(data, dict)
+            or any(not isinstance(data.get(key) or "", str) for key in ("question", "code", "language"))
+            or any(not isinstance(data.get(key) or "", (str, int)) for key in ("problem_id", "contest_id"))
+        ):
+            return self._error_response(AIHintMessage.INVALID_REQUEST, err="invalid-request", metric_status="bad_request")
+
+        scope = "contest" if data.get("contest_id") else "practice"
         if not request.user.is_authenticated:
             return self._error_response(
                 AIHintMessage.LOGIN_REQUIRED,
@@ -439,8 +460,19 @@ class ProblemLLMHintAPI(APIView):
         user_code = raw_user_code[:chat_hint.MAX_USER_CODE_LENGTH] if raw_user_code else None
         language = data.get("language") or None
 
+        # 대회 문제는 대화형 대회만 가능, 횟수는 대회 설정을 따름
+        contest_id = data.get("contest_id")
+        limit = None
+        problem_filter = {"contest_id__isnull": True}
+        if contest_id:
+            contest, error_response = self._get_contest(request, contest_id, AIHintMode.CHAT, scope)
+            if error_response:
+                return error_response
+            limit = contest.ai_assistant_chat_limit
+            problem_filter = {"contest_id": contest.id}
+
         try:
-            problem = Problem.objects.get(_id=problem_id, contest_id__isnull=True, visible=True)
+            problem = Problem.objects.get(_id=problem_id, visible=True, **problem_filter)
         except Problem.DoesNotExist:
             return self._error_response(AIHintMessage.PROBLEM_NOT_FOUND, metric_status="problem_not_found", scope=scope)
 
@@ -448,7 +480,8 @@ class ProblemLLMHintAPI(APIView):
             language = None
 
         hint_log, history, error_response = self._reserve_hint_log(
-            request, problem, scope, mode=AIHintMode.CHAT, question=question, code=user_code, language=language,
+            request, problem, scope, mode=AIHintMode.CHAT, limit=limit,
+            question=question, code=user_code, language=language,
         )
         if error_response:
             return error_response
@@ -463,50 +496,52 @@ class ProblemLLMHintAPI(APIView):
             streaming=True,
         )
 
-    def _reserve_hint_log(self, request, problem, scope, mode, question=None, code=None, language=None):
-        """빈 기록을 먼저 저장해 1회 차감, 기록·이전 대화·오류 응답 반환"""
+    def _reserve_hint_log(self, request, problem, scope, mode, limit=None, question=None, code=None, language=None):
+        """빈 기록을 먼저 저장해 1회 차감, 기록·이전 대화·오류 응답 반환. limit 이 없으면 횟수 제한 없음"""
         def create_log():
             return ProblemAIHintLog.objects.create(
                 user=request.user, problem=problem, hint_content="", mode=mode,
                 student_question=question, student_code=code, student_language=language,
             )
 
-        # 자유 질문은 횟수 제한 없음, 최근 질문과 답변만 이어 붙임
-        if mode == AIHintMode.CHAT:
-            recent = (
-                ProblemAIHintLog.objects
-                .filter(user=request.user, problem=problem, mode=AIHintMode.CHAT, student_question__isnull=False)
-                .exclude(hint_content="")
-                .order_by("-created_at")
-                .values_list("student_question", "hint_content")[:chat_hint.MAX_HISTORY_TURNS]
-            )
-            return create_log(), list(reversed(recent)), None
+        def load_previous():
+            # 자유 질문은 최근 질문과 답변만, 단계 힌트는 받은 힌트 전체를 이어 붙임
+            if mode == AIHintMode.CHAT:
+                recent = (
+                    ProblemAIHintLog.objects
+                    .filter(user=request.user, problem=problem, mode=AIHintMode.CHAT, student_question__isnull=False)
+                    .exclude(hint_content="")
+                    .order_by("-created_at")
+                    .values_list("student_question", "hint_content")[:chat_hint.MAX_HISTORY_TURNS]
+                )
+                return list(reversed(recent))
+            previous_logs = ProblemAIHintLog.objects.filter(
+                user=request.user, problem=problem, mode=AIHintMode.STAGE,
+            ).order_by("created_at")
+            return [log.hint_content for log in previous_logs if log.hint_content.strip()]
 
-        previous_logs = ProblemAIHintLog.objects.filter(
-            user=request.user, problem=problem, mode=AIHintMode.STAGE,
-        ).order_by("created_at")
-
-        if request.user.is_super_admin() or request.user.is_admin():
-            previous_hints = [log.hint_content for log in previous_logs if log.hint_content.strip()]
-            return create_log(), previous_hints, None
+        if limit is None or request.user.is_super_admin() or request.user.is_admin():
+            previous = load_previous()
+            return create_log(), previous, None
 
         # 횟수 확인과 기록 생성을 한 트랜잭션에서 처리
         with transaction.atomic():
             User = get_user_model()
             User.objects.select_for_update().get(pk=request.user.pk)
 
-            if previous_logs.count() >= HINT_LIMIT_PER_PROBLEM:
+            if ProblemAIHintLog.used_count(request.user.id, problem.id, mode) >= limit:
                 return None, [], self._error_response(
-                    AIHintMessage.LIMIT_EXCEEDED,
+                    AIHintMessage.LIMIT_EXCEEDED.format(limit=limit),
                     err="problem-limit-exceeded",
                     metric_status="problem_limit_exceeded",
                     scope=scope,
+                    extra={"limit": limit},
                 )
 
-            previous_hints = [log.hint_content for log in previous_logs if log.hint_content.strip()]
+            previous = load_previous()
             hint_log = create_log()
 
-        return hint_log, previous_hints, None
+        return hint_log, previous, None
 
     def _stream_events(self, make_stream, hint_log, problem_id, scope, error_message, busy_key=None):
         # 호출 준비 중 오류도 SSE 오류 이벤트로 보내기 위해 여기서 호출 시작
@@ -567,15 +602,17 @@ class AIHintHistoryAPI(APIView):
 
         contest_id = request.GET.get("contest_id")
         if contest_id:
-            error = self._check_contest_access(request, contest_id)
+            contest, error = check_ai_contest_access(request, contest_id)
             if error:
                 return self.error(error)
-            problem_filter = {"contest_id": contest_id}
-            # 대회는 단계 힌트, 일반 문제는 자유 질문 기록만
-            mode = AIHintMode.STAGE
+            problem_filter = {"contest_id": contest.id}
+            # 대회는 설정한 방식의 기록만, 일반 문제는 자유 질문 기록만
+            mode = contest.ai_assistant_mode
+            limit = contest.ai_assistant_chat_limit if mode == AIHintMode.CHAT else HINT_LIMIT_PER_PROBLEM
         else:
             problem_filter = {"contest_id__isnull": True}
             mode = AIHintMode.CHAT
+            limit = None
 
         try:
             problem = Problem.objects.get(_id=problem_id, visible=True, **problem_filter)
@@ -584,25 +621,13 @@ class AIHintHistoryAPI(APIView):
 
         logs = ProblemAIHintLog.objects.filter(user=request.user, problem=problem, mode=mode).order_by("created_at")
 
-        return self.success({"logs": AIHintLogSerializer(logs, many=True).data})
-
-    @staticmethod
-    def _check_contest_access(request, contest_id):
-        """단계 힌트 API와 같은 대회 접근 조건, 막히면 안내 문구 반환"""
-        try:
-            contest = Contest.objects.get(id=contest_id, visible=True)
-        except Contest.DoesNotExist:
-            return AIHintMessage.CONTEST_NOT_FOUND
-
-        if request.user.is_contest_admin(contest):
-            return None
-        if contest.contest_type == ContestType.PASSWORD_PROTECTED_CONTEST and not check_contest_password(
-            request.session.get(CONTEST_PASSWORD_SESSION_KEY, {}).get(contest.id), contest.password,
-        ):
-            return AIHintMessage.CONTEST_PASSWORD_INVALID
-        if contest.status == ContestStatus.CONTEST_NOT_START:
-            return AIHintMessage.CONTEST_NOT_STARTED
-        return None
+        # used 는 횟수 제한 검사와 같은 기준으로 센 사용 횟수, limit 은 문제당 최대 횟수(제한 없으면 null)
+        return self.success({
+            "logs": AIHintLogSerializer(logs, many=True).data,
+            "mode": mode,
+            "used": ProblemAIHintLog.used_count(request.user.id, problem.id, mode),
+            "limit": limit,
+        })
 
 
 class ContestProblemAPI(APIView):
@@ -684,14 +709,12 @@ class RecommendProblemAPI(APIView):
         가장 약한 분야부터 시작하여, 3문제가 추천됩니다.
 
         OK(200):
-            - 다섯 분야의 사용자 점수와 추천된 세 문제가 반환됩니다.
+            - 다섯 분야의 사용자 점수와 추천된 문제 목록이 반환됩니다.
+            - 추천할 문제가 없으면 recommend_problems는 빈 리스트입니다.
+            - 사용자의 UserScore 또는 UserProfile이 아직 없으면 data는 null입니다.
 
-        BadRequest(400):
-            - 사용자가 푼 문제가 10개 미만인 경우, 추천을 받기에 데이터가 충분하지 않습니다.
-            - 추천할 문제가 0개인 경우입니다. CSEP의 총 문제 개수가 충분하지 않을 때 발생할 수 있습니다.
-
-        NotFound(404):
-            - 요청한 사용자의 UserScore 또는 UserProfile이 존재하지 않습니다.
+        Unauthorized(401):
+            - 로그인하지 않은 사용자의 요청입니다.
         """
         # user_score = self.get_user_score(request.user)
         # user_solved_problems = self.get_user_solved_problems(request.user)
@@ -710,9 +733,11 @@ class RecommendProblemAPI(APIView):
         # else:
         #     return HttpResponseBadRequest("No Recommendation because of insufficient problems.")
         if not request.user.is_authenticated:
-            return self.success("Not authenticated")
+            return self.error("Please login first", err="permission-denied", status=401)
         user_score = self.get_user_score(request.user)
         user_solved_problem = self.get_user_solved_problems(request.user)
+        if user_score is None or user_solved_problem is None:
+            return self.success(None)
         field_scores = self.get_field_scores(user_score)
 
         # 추천 난이도 임시 제외
@@ -724,29 +749,23 @@ class RecommendProblemAPI(APIView):
             visible=True, contest__isnull=True).exclude(_id__in=user_solved_problem)
         recommend_problems = random.sample(list(candidate_problems), min(3, len(candidate_problems)))
 
-        if recommend_problems:
-            return self.success({
-                'field_score': field_scores,
-                'recommend_problems': RecommendBonusProblemSerializer(recommend_problems, many=True).data
-            })
-        else:
-            return HttpResponseBadRequest("No recommendation because of insufficient problems.")
+        return self.success({
+            'field_score': field_scores,
+            'recommend_problems': RecommendBonusProblemSerializer(recommend_problems, many=True).data
+        })
 
     @staticmethod
     def get_user_score(user):
-        """사용자의 UserScore ORM Model을 반환합니다."""
-        try:
-            return UserScore.objects.get(user=user)
-        except UserScore.DoesNotExist:
-            return HttpResponseNotFound("UserScore does not exist.")
+        """사용자의 UserScore ORM Model을 반환합니다. 없으면 None을 반환합니다."""
+        return UserScore.objects.filter(user=user).first()
 
     @staticmethod
     def get_user_solved_problems(user):
-        """사용자가 이미 푼 문제들의 id를 List로 반환합니다."""
-        try:
-            solved_problems = UserProfile.objects.get(user=user).acm_problems_status.get("problems", {})
-        except UserProfile.DoesNotExist:
-            return HttpResponseNotFound("UserProfile does not exist.")
+        """사용자가 이미 푼 문제들의 id를 List로 반환합니다. UserProfile이 없으면 None을 반환합니다."""
+        user_profile = UserProfile.objects.filter(user=user).first()
+        if user_profile is None:
+            return None
+        solved_problems = user_profile.acm_problems_status.get("problems", {})
         return [v['_id'] for k, v in solved_problems.items() if v['status'] == JudgeStatus.ACCEPTED]
 
     @staticmethod
@@ -804,8 +823,8 @@ class MostDifficultProblemAPI(APIView):
 
     def get(self, request):
         most_difficult_problem = Problem.objects.filter(is_most_difficult=True, visible=True).first()
-        if not most_difficult_problem:
-            return HttpResponseNotFound("There is No most difficult problem in last week")
+        if most_difficult_problem is None:
+            return self.success(None)
         serializer = MostDifficultProblemSerializer(most_difficult_problem)
         return self.success(serializer.data)
 

@@ -2,6 +2,8 @@ import copy
 import datetime
 from unittest import mock
 
+from django.core.files.uploadedfile import SimpleUploadedFile
+
 from django.utils import timezone
 
 from contest.models import Contest
@@ -354,3 +356,79 @@ class ProfileProblemAPITest(APITestCase):
         data = response.data["data"]
         self.assertEqual(len(data), 1)
         self.assertEqual(data[0]["status"], JudgeStatus.WRONG_ANSWER)
+
+
+class UserProfileDashboardAPITest(APITestCase):
+
+    def setUp(self):
+        self.create_school_fixtures(college_id=1, college_name="Test", department_id=1, department_name="Test")
+        self.user = self.create_user(email="dash@test.com", username="dash", password="test1234!")
+        self.url = self.reverse("user_profile_dashboard_api")
+
+    def test_returns_dashboard_for_existing_user(self):
+        response = self.client.get(self.url, {"username": "dash"})
+
+        self.assertSuccess(response)
+        self.assertIn("ojStatus", response.data["data"])
+        self.assertIn("fieldInfo", response.data["data"])
+        self.assertIn("difficultyInfo", response.data["data"])
+
+    def test_missing_username_returns_api_error(self):
+        response = self.client.get(self.url)
+
+        self.assertFailed(response, "username is required")
+
+    def test_unknown_username_returns_404_api_error(self):
+        response = self.client.get(self.url, {"username": "missing"})
+
+        self.assertEqual(response.status_code, 404)
+        self.assertFailed(response, "user does not exist")
+
+
+class UserProfileAPITest(APITestCase):
+
+    def setUp(self):
+        self.create_school_fixtures(college_id=1, college_name="Test", department_id=1, department_name="Test")
+        self.create_user(email="other@test.com", username="other", password="test1234!", login=False)
+        self.me = self.create_user(email="me@test.com", username="me", password="test1234!")
+        self.url = self.reverse("user_profile_api")
+
+    def test_other_user_profile_hides_private_fields(self):
+        resp = self.client.get(self.url, {"username": "other"})
+        self.assertSuccess(resp)
+        data = resp.data["data"]
+        self.assertEqual(data["user"], {"id": data["user"]["id"], "username": "other"})
+        for field in ("student_id", "real_name", "acm_problems_status", "oi_problems_status"):
+            self.assertNotIn(field, data)
+
+    def test_own_profile_keeps_private_fields(self):
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.data["data"]["user"]["email"], "me@test.com")
+
+    def test_other_user_history_hides_contest_submissions(self):
+        other = self.create_user(email="owner@test.com", username="owner", password="test1234!", login=False)
+        problem_data = copy.deepcopy(DEFAULT_PROBLEM_DATA)
+        problem_data["_id"] = "PROFILE-CONTEST-1"
+        problem = ProblemCreateTestBase.add_problem(problem_data, other)
+        now = timezone.now()
+        contest = Contest.objects.create(title="c", description="d", rule_type="ACM", created_by=other,
+                                         real_time_rank=True,
+                                         start_time=now - datetime.timedelta(days=1),
+                                         end_time=now + datetime.timedelta(days=1))
+        for contest_id in (None, contest.id):
+            Submission.objects.create(user_id=other.id, username=other.username, problem=problem, code="print(1)",
+                                      language="Python3", result=JudgeStatus.ACCEPTED, contest_id=contest_id)
+
+        resp = self.client.get(self.reverse("profile_problem_api"), {"username": "owner"})
+
+        self.assertSuccess(resp)
+        self.assertEqual(len(resp.data["data"]), 1)
+
+    def test_change_to_taken_username_is_rejected(self):
+        resp = self.client.put(self.url, data={"username": "OTHER"})
+        self.assertFailed(resp, "이미 사용 중인 닉네임입니다.")
+
+    def test_avatar_must_be_image(self):
+        fake = SimpleUploadedFile("a.png", b"<script>alert(1)</script>", content_type="image/png")
+        resp = self.client.post(self.reverse("avatar_upload_api"), data={"image": fake})
+        self.assertFailed(resp, "Invalid file content")

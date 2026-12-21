@@ -72,7 +72,7 @@ class SampleRunAPITest(APITestCase):
     def test_disabled_user_cannot_run(self):
         self.user.is_disabled = True
         self.user.save(update_fields=["is_disabled"])
-        self.assertEqual(self.client.post(self.url, self.data).status_code, 403)
+        self.assertEqual(self.client.post(self.url, self.data).status_code, 401)
         self.runner.assert_not_called()
 
     def test_disallowed_language_cannot_run(self):

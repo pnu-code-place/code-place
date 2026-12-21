@@ -42,7 +42,6 @@
     "tiptap": "^1.32.2",
     "tiptap-extensions": "^1.35.2",
     "vue": "^2.5.16",
-    "vue-analytics": "^5.10.4",
     "vue-clipboard2": "^0.2.1",
     "vue-codemirror": "^4.0.6",
     "vue-cropper": "^0.4.6",

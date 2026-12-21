@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from unittest import mock
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -22,6 +23,7 @@ from .rank_cache import (
     refresh_public_rank_cache,
 )
 from .serializers import ACMContestRankSerializer
+from .views.oj import CONTEST_PASSWORD_MAX_FAILURES
 
 DEFAULT_CONTEST_DATA = {
     "title": "test title",
@@ -123,6 +125,98 @@ class ContestAdminAPITest(APITestCase):
         self.assertTrue(contest.ai_assistant_enabled)
 
 
+    def test_create_contest_with_chat_mode_and_limit(self):
+        data = copy.deepcopy(DEFAULT_CONTEST_DATA)
+        data.update({"ai_assistant_enabled": True, "ai_assistant_mode": "chat", "ai_assistant_chat_limit": 3})
+        resp = self.client.post(self.url, data=data)
+        self.assertSuccess(resp)
+
+        contest = Contest.objects.get(id=resp.data["data"]["id"])
+        self.assertEqual(contest.ai_assistant_mode, "chat")
+        self.assertEqual(contest.ai_assistant_chat_limit, 3)
+        self.assertTrue(resp.data["data"]["ai_assistant_enabled"])
+
+    def test_create_contest_defaults_to_stage_mode(self):
+        data = copy.deepcopy(DEFAULT_CONTEST_DATA)
+        data["ai_assistant_enabled"] = True
+        resp = self.client.post(self.url, data=data)
+        self.assertSuccess(resp)
+
+        contest = Contest.objects.get(id=resp.data["data"]["id"])
+        self.assertEqual(contest.ai_assistant_mode, "stage")
+        self.assertEqual(contest.ai_assistant_chat_limit, 3)
+
+    def test_create_contest_rejects_invalid_ai_settings(self):
+        invalid_settings = (
+            ("ai_assistant_mode", "unknown"), ("ai_assistant_chat_limit", 0), ("ai_assistant_chat_limit", 101),
+        )
+        for field, value in invalid_settings:
+            data = copy.deepcopy(DEFAULT_CONTEST_DATA)
+            data[field] = value
+            self.assertFailed(self.client.post(self.url, data=data))
+
+    def test_create_oi_contest_turns_ai_assistant_off(self):
+        data = copy.deepcopy(DEFAULT_CONTEST_DATA)
+        data.update({"rule_type": ContestRuleType.OI, "ai_assistant_enabled": True})
+        resp = self.client.post(self.url, data=data)
+        self.assertSuccess(resp)
+
+        self.assertFalse(Contest.objects.get(id=resp.data["data"]["id"]).ai_assistant_enabled)
+        self.assertFalse(resp.data["data"]["ai_assistant_enabled"])
+
+    def test_update_oi_contest_cannot_turn_ai_assistant_on(self):
+        data = copy.deepcopy(DEFAULT_CONTEST_DATA)
+        data["rule_type"] = ContestRuleType.OI
+        contest_id = self.client.post(self.url, data=data).data["data"]["id"]
+
+        data.update({"id": contest_id, "ai_assistant_enabled": True})
+        resp = self.client.put(self.url, data=data)
+        self.assertSuccess(resp)
+
+        self.assertFalse(Contest.objects.get(id=contest_id).ai_assistant_enabled)
+
+    def test_oi_contest_saved_with_ai_enabled_is_served_as_off(self):
+        """이 변경 전에 AI 조교를 켜 둔 OI 대회도 꺼진 값으로 내려감"""
+        data = copy.deepcopy(DEFAULT_CONTEST_DATA)
+        data["rule_type"] = ContestRuleType.OI
+        contest_id = self.client.post(self.url, data=data).data["data"]["id"]
+        Contest.objects.filter(id=contest_id).update(ai_assistant_enabled=True)
+
+        resp = self.client.get("{}?id={}".format(self.url, contest_id))
+
+        self.assertFalse(resp.data["data"]["ai_assistant_enabled"])
+
+    def test_update_contest_ai_mode_and_limit(self):
+        contest_id = self.test_create_contest().data["data"]["id"]
+        data = copy.deepcopy(self.data)
+        data.update({
+            "id": contest_id, "ai_assistant_enabled": True, "ai_assistant_mode": "chat",
+            "ai_assistant_chat_limit": 10,
+        })
+        self.assertSuccess(self.client.put(self.url, data=data))
+
+        contest = Contest.objects.get(id=contest_id)
+        self.assertEqual(contest.ai_assistant_mode, "chat")
+        self.assertEqual(contest.ai_assistant_chat_limit, 10)
+
+
+class ContestOwnershipTest(APITestCase):
+    """다른 관리자가 만든 대회는 지울 수 없다"""
+
+    def setUp(self):
+        self.create_school_fixtures(college_id=1, college_name="Test", department_id=1, department_name="Test")
+        owner = self.create_admin(email="owner@pusan.ac.kr", username="owner", login=False)
+        self.contest = Contest.objects.create(created_by=owner, **{**DEFAULT_CONTEST_DATA,
+                                                                    "start_time": timezone.now() + timedelta(days=1),
+                                                                    "end_time": timezone.now() + timedelta(days=2)})
+        self.create_admin(email="other@pusan.ac.kr", username="other")
+        self.url = self.reverse("contest_admin_api")
+
+    def test_other_admin_cannot_delete_contest(self):
+        resp = self.client.delete(f"{self.url}?id={self.contest.id}")
+        self.assertFailed(resp)
+        self.assertTrue(Contest.objects.filter(id=self.contest.id).exists())
+
 class ContestAIAssistantMigrationTest(APITestCase):
     """데이터 마이그레이션: 기존 대회 ai_assistant_enabled 일괄 False 전환 검증."""
 
@@ -178,6 +272,7 @@ class ContestAPITest(APITestCase):
         user = self.create_admin()
         self.contest = Contest.objects.create(created_by=user, **DEFAULT_CONTEST_DATA)
         self.url = self.reverse("contest_api") + "?id=" + str(self.contest.id)
+        cache.delete_pattern("contest_password_failures:*")
 
     def test_get_contest_list(self):
         url = self.reverse("contest_list_api")
@@ -189,6 +284,11 @@ class ContestAPITest(APITestCase):
         resp = self.client.get(self.url)
         self.assertSuccess(resp)
 
+    def test_contest_creator_has_no_private_fields(self):
+        self.client.logout()
+        resp = self.client.get(self.url)
+        self.assertEqual(set(resp.data["data"]["created_by"]), {"id", "username", "avatar"})
+
     def test_regular_user_validate_contest_password(self):
         self.create_user(email="test@test.com", username="test", password="test1234!")
         url = self.reverse("contest_password_api")
@@ -197,6 +297,15 @@ class ContestAPITest(APITestCase):
 
         resp = self.client.post(url, {"contest_id": self.contest.id, "password": DEFAULT_CONTEST_DATA["password"]})
         self.assertSuccess(resp)
+
+    def test_contest_password_locked_after_too_many_failures(self):
+        self.create_user(email="test@test.com", username="test", password="test1234!")
+        url = self.reverse("contest_password_api")
+        for _ in range(CONTEST_PASSWORD_MAX_FAILURES):
+            self.client.post(url, {"contest_id": self.contest.id, "password": "error_password"})
+
+        resp = self.client.post(url, {"contest_id": self.contest.id, "password": DEFAULT_CONTEST_DATA["password"]})
+        self.assertFailed(resp, "비밀번호를 너무 많이 틀렸습니다. 10분 뒤에 다시 시도해 주세요.")
 
     def test_regular_user_access_contest(self):
         self.create_user(email="test@test.com", username="test", password="test1234!")

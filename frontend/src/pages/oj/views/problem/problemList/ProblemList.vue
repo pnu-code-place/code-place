@@ -13,6 +13,7 @@
           :loading="loadings.table"
           :skeletonCount="query.limit"
           :showTags="!isTagHidden"
+          :showSolvedStatus="isAuthenticated"
           :sort="query.sort"
           @sort-change="sortProblems"
           @select-tag="filterByTag"
@@ -24,7 +25,7 @@
             :page-size.sync="query.limit"
             :current.sync="query.page"
             :page-size-opts="[15, 30, 50, 100, 200]"
-            @on-change="pushRouter"
+            @on-change="onPageChange"
             @on-page-size-change="pushRouter"
             :show-sizer="true"
           >
@@ -49,6 +50,7 @@
 </template>
 
 <script>
+import { trackEvent } from "@/utils/analytics"
 import { mapActions, mapGetters } from "vuex"
 import api from "@oj/api"
 import utils from "@/utils/utils"
@@ -142,6 +144,10 @@ export default {
         query: utils.filterEmptyValue(this.query),
       })
     },
+    onPageChange(page) {
+      trackEvent("problem_list_pagination", { problem_list_page_number: page })
+      this.pushRouter()
+    },
     updateQuery(patch) {
       this.query = Object.assign({}, this.query, patch)
       this.pushRouter()
@@ -176,6 +182,14 @@ export default {
     },
     pickOne() {
       api.pickone().then((res) => {
+        if (!res.data.data) {
+          this.$info(this.$t("m.No_Problem_To_Pick"))
+          return
+        }
+        trackEvent("problem_click", {
+          problem_id: res.data.data,
+          entry_source: "random",
+        })
         this.$router.push({
           name: "problem-details",
           params: { problemID: res.data.data },
@@ -183,6 +197,7 @@ export default {
       })
     },
     filterByTag(tag) {
+      trackEvent("problem_filter", { filter_type: "tag", filter_value: tag })
       this.updateQuery({ tag, page: 1 })
     },
     sortProblems(sort) {

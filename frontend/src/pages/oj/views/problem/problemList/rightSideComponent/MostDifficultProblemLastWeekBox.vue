@@ -11,8 +11,12 @@
         <div class="hard-problem-skeleton" aria-hidden="true">
           <div v-if="showTags" class="skeleton-tag-row">
             <span class="skeleton-block skeleton-chip"></span>
-            <span class="skeleton-block skeleton-chip skeleton-chip-short"></span>
-            <span class="skeleton-block skeleton-chip skeleton-chip-short"></span>
+            <span
+              class="skeleton-block skeleton-chip skeleton-chip-short"
+            ></span>
+            <span
+              class="skeleton-block skeleton-chip skeleton-chip-short"
+            ></span>
           </div>
           <div class="skeleton-title-row">
             <span class="skeleton-block skeleton-title"></span>
@@ -38,6 +42,7 @@
         <div v-if="showTags" class="hardProblemFieldCategory">
           <FieldCategoryBox
             :boxType="true"
+            :field="problem.field"
             :value="FIELD_MAP[problem.field].value"
             :boxColor="FIELD_MAP[problem.field].boxColor"
           />
@@ -74,7 +79,7 @@
             <span>{{ $t("m.Th_Problem_AC_Rate") }}</span>
             <span>{{
               problem.submission_number == 0
-                ? "없음"
+                ? $t("m.Most_Hard_Problem_No_Submission")
                 : Math.floor(
                     (problem.accepted_number / problem.submission_number) * 100,
                   ) + "%"
@@ -92,7 +97,11 @@
             "
           >
             <span>{{ $t("m.Th_Problem_Num_Success") }}</span>
-            <span>{{ problem.accepted_number }}명</span>
+            <span>{{
+              $t("m.Most_Hard_Problem_Accepted_Count", {
+                count: problem.accepted_number,
+              })
+            }}</span>
           </div>
         </div>
         <br />
@@ -124,7 +133,9 @@
             justify-content: center;
           "
         >
-          {{ $t("m.There_Is_No_Data") }}
+          {{
+            loadFailed ? $t("m.Problem_Load_Failed") : $t("m.There_Is_No_Data")
+          }}
         </div>
       </template>
     </div>
@@ -132,6 +143,7 @@
 </template>
 
 <script>
+import { trackEvent } from "@/utils/analytics"
 import api from "@oj/api"
 import { mapActions, mapGetters } from "vuex"
 import FieldCategoryBox from "../../../../components/FieldCategoryBox.vue"
@@ -150,6 +162,7 @@ export default {
     return {
       problem: null,
       loading: true,
+      loadFailed: false,
     }
   },
   mounted() {
@@ -158,6 +171,10 @@ export default {
   methods: {
     ...mapActions(["getProfile", "changeModalStatus"]),
     enterProblemDetail(problemId) {
+      trackEvent("problem_click", {
+        problem_id: problemId,
+        entry_source: "last_week_hardest",
+      })
       this.$router.push({
         name: "problem-details",
         params: { problemID: problemId },
@@ -165,12 +182,14 @@ export default {
     },
     init() {
       this.loading = true
+      this.loadFailed = false
       api.getMostDifficultProblem().then(
         (res) => {
           this.problem = res.data.data
           this.loading = false
         },
         () => {
+          this.loadFailed = true
           this.loading = false
         },
       )
@@ -219,26 +238,9 @@ export default {
     .hardProblemFieldCategory {
       display: flex;
       flex-wrap: wrap;
-      gap: 4px;
+      gap: 4px 5px;
       align-items: center;
       justify-content: left;
-
-      /deep/ .fieldCategoryBox {
-        min-width: 0;
-      }
-
-      /deep/ .box {
-        max-width: 140px;
-        margin-top: 0;
-        margin-right: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      /deep/ .box span {
-        white-space: nowrap;
-      }
     }
   }
 }
@@ -299,12 +301,12 @@ export default {
 .skeleton-tag-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 4px 5px;
 }
 
 .skeleton-chip {
   width: 72px;
-  height: 24px;
+  height: 20px;
   border-radius: 999px;
 }
 

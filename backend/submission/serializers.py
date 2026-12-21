@@ -58,6 +58,13 @@ class SubmissionListSerializer(serializers.ModelSerializer):
         model = Submission
         exclude = ("info", "contest", "code", "ip")
 
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        # 컴파일 에러에는 코드 일부가 들어 있어 볼 권한이 없는 제출이면 뺀다
+        if not data["show_link"] and isinstance(data.get("statistic_info"), dict):
+            data["statistic_info"] = {k: v for k, v in data["statistic_info"].items() if k != "err_info"}
+        return data
+
     def get_show_link(self, obj):
         # 没传user或为匿名user
         if self.user is None or not self.user.is_authenticated:

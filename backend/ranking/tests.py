@@ -1,3 +1,5 @@
+from unittest import mock
+
 from utils.api.tests import APITestCase
 
 
@@ -38,6 +40,16 @@ class UserRankAPITest(APITestCase):
 
     def test_get_user_rank_with_sufficient_data(self):
         resp = self.client.get(self.url)
+        self.assertSuccess(resp)
+
+    def test_user_rank_limit_is_capped(self):
+        with mock.patch("ranking.views.oj.RANK_MAX_LIMIT", 2):
+            resp = self.client.get(self.url + "?limit=1000")
+        self.assertSuccess(resp)
+        self.assertEqual(len(resp.data["data"]["results"]), 2)
+
+    def test_user_rank_ignores_invalid_paging(self):
+        resp = self.client.get(self.url + "?offset=abc&limit=-5")
         self.assertSuccess(resp)
 
 

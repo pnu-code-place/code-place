@@ -1,8 +1,9 @@
 import os
 import datetime
 
+from PIL import Image
+
 from django.db.models import Q, Count, F, Min
-from django.http import HttpResponseNotFound
 from django.utils.decorators import method_decorator
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -10,6 +11,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from account.decorators import login_required
 from account.models import User, UserProfile, UserScore, UserSolved
 from oj import settings
+from profile.serializers import PublicUserProfileSerializer
 from profile.serializers import ProfileProblemSerializer, UserProfileSerializer, EditUserProfileSerializer, \
     DashboardSubmissionSerializer, DashboardRankSerializer, DashboardFieldInfoSerializer, \
     DashboardDifficultyInfoSerializer, ImageUploadForm
@@ -95,14 +97,19 @@ class UserProfileAPI(APIView):
                 show_real_name = True
         except User.DoesNotExist:
             return self.error("User does not exist")
+        if user != request.user:
+            return self.success(PublicUserProfileSerializer(user.userprofile).data)
         return self.success(UserProfileSerializer(user.userprofile, show_real_name=show_real_name).data)
 
     @validate_serializer(EditUserProfileSerializer)
     @login_required
     def put(self, request):
         data = request.data
-        if data["username"]:
-            user = User.objects.get(username=request.user.username)
+        if data["username"] and data["username"] != request.user.username:
+            data["username"] = data["username"].lower()
+            if User.objects.filter(username=data["username"]).exclude(id=request.user.id).exists():
+                return self.error("이미 사용 중인 닉네임입니다.")
+            user = User.objects.get(id=request.user.id)
             user.username = data["username"]
             user.save()
             request.user.username = data["username"]
@@ -127,28 +134,27 @@ class UserProfileDashBoardAPI(APIView):
 
     @login_required
     def get(self, request):
-        try:
-            username = request.GET.get("username")
-            user_profile = UserProfile.objects.filter(user__username=username).first()
-            user_id = user_profile.user_id
-            user_score = UserScore.objects.filter(user_id=user_id).annotate(
-                total_rank=Count('total_score', filter=Q(total_score__gt=F('total_score'))) + 1,
-                datastructure_rank=Count(
-                    'datastructure_score', filter=Q(datastructure_score__gt=F('datastructure_score'))) + 1,
-                implementation_rank=Count(
-                    'implementation_score', filter=Q(implementation_score__gt=F('implementation_score'))) + 1,
-                math_rank=Count('math_score', filter=Q(math_score__gt=F('math_score'))) + 1,
-                search_rank=Count('search_score', filter=Q(search_score__gt=F('search_score'))) + 1,
-                sorting_rank=Count('sorting_score', filter=Q(sorting_score__gt=F('sorting_score'))) + 1,
-                algorithm_rank=Count('algorithm_score', filter=Q(algorithm_score__gt=F('algorithm_score'))) +
-                1).first()
-            user_solved = UserSolved.objects.filter(user_id=user_id).first()
-        except User.DoesNotExist or UserProfile.DoesNotExist:
-            return HttpResponseNotFound('user does not exist')
-        except Department.DoesNotExist or College.DoesNotExist:
-            return HttpResponseNotFound('department or college does not exist')
-        except UserScore.DoesNotExist:
-            return HttpResponseNotFound('user_score does not exist')
+        username = request.GET.get("username")
+        if not username:
+            return self.error("username is required")
+        user_profile = UserProfile.objects.filter(user__username=username).first()
+        if user_profile is None:
+            return self.error("user does not exist", status=404)
+        user_id = user_profile.user_id
+        user_score = UserScore.objects.filter(user_id=user_id).annotate(
+            total_rank=Count('total_score', filter=Q(total_score__gt=F('total_score'))) + 1,
+            datastructure_rank=Count(
+                'datastructure_score', filter=Q(datastructure_score__gt=F('datastructure_score'))) + 1,
+            implementation_rank=Count(
+                'implementation_score', filter=Q(implementation_score__gt=F('implementation_score'))) + 1,
+            math_rank=Count('math_score', filter=Q(math_score__gt=F('math_score'))) + 1,
+            search_rank=Count('search_score', filter=Q(search_score__gt=F('search_score'))) + 1,
+            sorting_rank=Count('sorting_score', filter=Q(sorting_score__gt=F('sorting_score'))) + 1,
+            algorithm_rank=Count('algorithm_score', filter=Q(algorithm_score__gt=F('algorithm_score'))) +
+            1).first()
+        user_solved = UserSolved.objects.filter(user_id=user_id).first()
+        if user_score is None or user_solved is None:
+            return self.error("user score does not exist", status=404)
 
         total_user_count = UserScore.objects.filter(user__is_disabled=False).count()
         """ Build oj_status """
@@ -238,11 +244,25 @@ class AvatarUploadAPI(APIView):
         if suffix not in [".gif", ".jpg", ".jpeg", ".bmp", ".png"]:
             return self.error("Unsupported file format")
 
+        try:
+            Image.open(avatar).verify()
+        except Exception:
+            return self.error("Invalid file content")
+        avatar.seek(0)
+
         name = rand_str(10) + suffix
         with open(os.path.join(settings.AVATAR_UPLOAD_DIR, name), "wb") as img:
             for chunk in avatar:
                 img.write(chunk)
         user_profile = request.user.userprofile
+
+        # 이전 아바타 파일을 지워 반복 업로드로 디스크가 차지 않게 한다
+        old_avatar = user_profile.avatar or ""
+        old_name = os.path.basename(old_avatar)
+        if old_avatar.startswith(f"{settings.AVATAR_URI_PREFIX}/") and old_name != "default.png":
+            old_path = os.path.join(settings.AVATAR_UPLOAD_DIR, old_name)
+            if os.path.isfile(old_path):
+                os.remove(old_path)
 
         user_profile.avatar = f"{settings.AVATAR_URI_PREFIX}/{name}"
         user_profile.save()
@@ -284,6 +304,9 @@ class ProfileProblemAPIView(APIView):
             return self.error("User does not exist")
 
         submissions = Submission.objects.filter(user_id=user.id).select_related('problem').order_by('-create_time')
+        # 남의 기록에서는 대회 제출과 비공개 문제를 빼서 대회 문제 제목과 진행 상황이 새지 않게 한다
+        if user != request.user and not request.user.is_admin_role():
+            submissions = submissions.filter(contest__isnull=True, problem__visible=True)
 
         # Filtering
         if field and field != 'All':

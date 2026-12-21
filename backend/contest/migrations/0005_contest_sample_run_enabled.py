@@ -4,7 +4,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('contest', '0003_contest_ai_assistant_enabled'),
+        ('contest', '0004_contest_ai_assistant_mode'),
     ]
 
     operations = [
