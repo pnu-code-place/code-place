@@ -25,10 +25,10 @@ from unittest import mock
 from .models import ProblemTag, ProblemIOMode, get_default_week_info
 from .models import AIHintMode, Problem, ProblemRuleType, ProblemAIHintLog
 from .tasks import update_weekly_stats, update_bonus_problem
-from contest.models import Contest, ContestRuleType
+from contest.models import ACMContestRank, Contest, ContestRuleType
 from contest.tests import DEFAULT_CONTEST_DATA
 from submission.models import JudgeStatus, Submission
-from utils.constants import CONTEST_PASSWORD_SESSION_KEY, HINT_LIMIT_PER_PROBLEM, LANGUAGE_NAMES
+from utils.constants import AI_HINT_PENALTY_SEC, CONTEST_PASSWORD_SESSION_KEY, HINT_LIMIT_PER_PROBLEM, LANGUAGE_NAMES
 from judge.languages import languages as judge_languages
 from .ai_assistant.client import (CLUSTER_VLLM_CHAT_COMPLETIONS_URL, LOCAL_VLLM_CHAT_COMPLETIONS_URL,
                          VLLM_CONNECT_TIMEOUT_SEC, VLLM_MODEL, VLLM_STREAM_READ_TIMEOUT_SEC,
@@ -1469,6 +1469,28 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
         saved_log = ProblemAIHintLog.objects.get(user=self.user, problem=problem)
         self.assertEqual(saved_log.mode, AIHintMode.CHAT)
         self.assertEqual(saved_log.hint_content, "답변")
+
+    @mock.patch("problem.ai_assistant.client.requests.post")
+    def test_contest_answer_finished_after_accepted_adds_rank_penalty(self, mocked_post):
+        mocked_post.return_value = self._mock_streaming_response([
+            'data: {"choices":[{"delta":{"content":"답변"}}]}',
+            "data: [DONE]",
+        ])
+        contest, problem = self._make_contest("C-520", ai_assistant_mode=AIHintMode.CHAT)
+        # 이 질문을 보낸 뒤, 답변이 끝나기 전에 정답 처리된 상태
+        ac_time = int((timezone.now() - contest.start_time).total_seconds()) + 3600
+        rank = ACMContestRank.objects.create(
+            user=self.user, contest=contest, submission_number=1, accepted_number=1, total_time=ac_time,
+            submission_info={str(problem.id): {"is_ac": True, "ac_time": ac_time, "error_number": 0,
+                                               "is_first_ac": True, "ai_hint_number": 0}},
+        )
+
+        body = self._streaming_body(self._post_contest_question(contest, problem))
+
+        self.assertIn('event: done', body)
+        rank.refresh_from_db()
+        self.assertEqual(rank.submission_info[str(problem.id)]["ai_hint_number"], 1)
+        self.assertEqual(rank.total_time, ac_time + AI_HINT_PENALTY_SEC)
 
     @mock.patch("problem.ai_assistant.client.requests.post")
     def test_contest_problem_question_requires_contest_id(self, mocked_post):

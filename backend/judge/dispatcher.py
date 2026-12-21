@@ -12,10 +12,11 @@ from django.db.models import F
 
 from account.models import User, UserScore, UserSolved
 from conf.models import JudgeServer
+from contest.ai_hint_penalty import count_ai_hints
 from contest.rank_cache import mark_public_rank_cache_stale
 from contest.models import ContestRuleType, ACMContestRank, OIContestRank, ContestStatus
 from options.options import SysOptions
-from problem.models import Problem, ProblemAIHintLog, ProblemRuleType
+from problem.models import Problem, ProblemRuleType
 from problem.utils import parse_problem_template
 from submission.models import JudgeStatus, Submission
 from utils.cache import cache
@@ -473,9 +474,8 @@ class JudgeDispatcher(DispatcherBase):
 
     def _add_ai_hint_penalty(self, rank, info):
         # 정답 제출 전까지 이 문제에서 답변을 받은 AI 조교 횟수만큼 벌점, 실패한 요청은 세지 않음
-        ai_hint_number = ProblemAIHintLog.answered(self.submission.user_id, self.problem.id).filter(
-            created_at__lte=self.submission.create_time,
-        ).count()
+        # 이 순간 답변이 나오는 중인 요청은 답변이 끝날 때 sync_ai_hint_penalty 가 채움
+        ai_hint_number = count_ai_hints(self.submission.user_id, self.problem.id, self.submission.create_time)
         info["ai_hint_number"] = ai_hint_number
         rank.total_time += ai_hint_number * AI_HINT_PENALTY_SEC
 

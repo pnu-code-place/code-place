@@ -12,6 +12,7 @@ from django.core.cache import cache
 from account.decorators import (check_contest_permission, check_contest_password, scheduler_only)
 from utils.constants import CONTEST_PASSWORD_SESSION_KEY
 from account.models import UserProfile, UserScore
+from contest.ai_hint_penalty import sync_ai_hint_penalty
 from contest.models import Contest, ContestRuleType, ContestStatus, ContestType
 from submission.models import JudgeStatus, Submission
 from utils.api import APIView
@@ -329,11 +330,24 @@ class ProblemLLMHintAPI(APIView):
             if hint_log:
                 hint_log.hint_content = full_text
                 hint_log.save(update_fields=['hint_content'])
+                ProblemLLMHintAPI._sync_contest_penalty(hint_log)
             return True
 
         if hint_log:
             hint_log.delete()
         return False
+
+    @staticmethod
+    def _sync_contest_penalty(hint_log):
+        """답변 중에 이미 정답 처리된 대회 문제면 순위 벌점에 이 답변을 반영"""
+        contest = hint_log.problem.contest
+        if not contest:
+            return
+        try:
+            sync_ai_hint_penalty(contest, hint_log.user_id, hint_log.problem_id)
+        except Exception:
+            # 벌점 반영 실패가 답변 전달을 막지 않도록 기록만 남김
+            logger.exception("Failed to sync AI hint penalty for hint log %s", hint_log.id)
 
     def _error_response(self, message, err="llm-hint-unavailable", metric_status=None, scope="practice", extra=None):
         if metric_status:

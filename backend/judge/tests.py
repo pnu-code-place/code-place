@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from account.models import UserScore, UserSolved
 from conf.models import JudgeServer
+from contest.ai_hint_penalty import sync_ai_hint_penalty
 from contest.models import ACMContestRank, Contest, ContestRuleType, OIContestRank
 from contest.rank_cache import get_contest_rank_queryset
 from judge.dispatcher import DispatcherBase, JudgeDispatcher
@@ -370,6 +371,91 @@ class ACMRankAIHintPenaltyTest(ProblemCreateTestBase):
         rank = OIContestRank.objects.get(user=self.user, contest=self.contest)
         self.assertEqual(rank.total_score, 80)
         self.assertEqual(rank.submission_info, {str(self.problem.id): 80})
+
+
+class ACMRankAIHintPenaltySyncTest(ACMRankAIHintPenaltyTest):
+    """답변이 나오는 중에 정답 처리된 경우, 답변이 끝난 뒤 벌점이 채워지는지 검증"""
+
+    def _pending_hint(self, minutes_after_start):
+        log = ProblemAIHintLog.objects.create(
+            user=self.user, problem=self.problem, hint_content="", mode=AIHintMode.CHAT, student_question="질문",
+        )
+        ProblemAIHintLog.objects.filter(pk=log.pk).update(
+            created_at=self.start_time + timedelta(minutes=minutes_after_start))
+        return log
+
+    def _finish(self, log):
+        log.hint_content = "답변"
+        log.save(update_fields=["hint_content"])
+        return sync_ai_hint_penalty(self.contest, self.user.id, self.problem.id)
+
+    def _saved_rank(self):
+        return ACMContestRank.objects.get(pk=self.rank.pk)
+
+    def test_hint_answered_after_accepted_adds_penalty(self):
+        log = self._pending_hint(29)
+        info = self._judge(JudgeStatus.ACCEPTED, 30)
+        # 정답 처리 순간에는 답변이 안 끝나 세지 않음
+        self.assertEqual(info["ai_hint_number"], 0)
+        self.assertEqual(self._saved_rank().total_time, 30 * 60)
+
+        self.assertTrue(self._finish(log))
+
+        rank = self._saved_rank()
+        self.assertEqual(rank.submission_info[str(self.problem.id)]["ai_hint_number"], 1)
+        self.assertEqual(rank.total_time, 30 * 60 + AI_HINT_PENALTY_SEC)
+
+    def test_sync_twice_does_not_add_penalty_twice(self):
+        log = self._pending_hint(29)
+        self._judge(JudgeStatus.ACCEPTED, 30)
+        self._finish(log)
+
+        self.assertFalse(sync_ai_hint_penalty(self.contest, self.user.id, self.problem.id))
+
+        self.assertEqual(self._saved_rank().total_time, 30 * 60 + AI_HINT_PENALTY_SEC)
+
+    def test_failed_hint_adds_no_penalty(self):
+        log = self._pending_hint(29)
+        self._judge(JudgeStatus.ACCEPTED, 30)
+        # 실패한 요청은 기록이 지워짐
+        log.delete()
+
+        self.assertFalse(sync_ai_hint_penalty(self.contest, self.user.id, self.problem.id))
+
+        self.assertEqual(self._saved_rank().total_time, 30 * 60)
+
+    def test_hint_asked_after_accepted_adds_no_penalty(self):
+        self._judge(JudgeStatus.ACCEPTED, 30)
+        log = self._pending_hint(31)
+
+        self.assertFalse(self._finish(log))
+
+        self.assertEqual(self._saved_rank().total_time, 30 * 60)
+
+    def test_hint_answered_before_accepted_is_counted_once(self):
+        log = self._pending_hint(10)
+        # 아직 못 푼 문제는 답변이 끝나도 순위를 고치지 않음
+        self.assertFalse(self._finish(log))
+        self.assertEqual(self._saved_rank().total_time, 0)
+
+        self._judge(JudgeStatus.ACCEPTED, 30)
+
+        self.assertFalse(sync_ai_hint_penalty(self.contest, self.user.id, self.problem.id))
+        self.assertEqual(self._saved_rank().total_time, 30 * 60 + AI_HINT_PENALTY_SEC)
+
+    def test_sync_keeps_wrong_answer_penalty(self):
+        self._judge(JudgeStatus.WRONG_ANSWER, 5)
+        log = self._pending_hint(29)
+        self._judge(JudgeStatus.ACCEPTED, 30)
+
+        self._finish(log)
+
+        self.assertEqual(self._saved_rank().total_time, 30 * 60 + 20 * 60 + AI_HINT_PENALTY_SEC)
+
+    def test_oi_contest_is_ignored(self):
+        self.contest.rule_type = ContestRuleType.OI
+        self.contest.save(update_fields=["rule_type"])
+        self.assertFalse(sync_ai_hint_penalty(self.contest, self.user.id, self.problem.id))
 
 
 class ACMRankOrderWithAIHintTest(ProblemCreateTestBase):
