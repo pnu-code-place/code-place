@@ -33,7 +33,7 @@
           <ECharts
             v-if="tile.series"
             class="spark"
-            :option="sparkOption(tile.series)"
+            :option="sparkOption(tile.series, tile.unit)"
             autoresize
           />
           <div v-else class="spark meter-row">
@@ -182,9 +182,18 @@ const EMPTY = {
   },
   ai: { questions: 0, users: 0, practice: 0, contest: 0 },
   online: { now: 0, minutes: 5 },
-  timeline: { submissions: [], ai_questions: [], online_users: [] },
+  timeline: {
+    submissions: [],
+    ai_questions: [],
+    online_users: [],
+    judge_seconds: [],
+  },
   stuck_problems: [],
-  judge: { waiting: 0, servers: [] },
+  judge: {
+    waiting: 0,
+    servers: [],
+    turnaround: { median: null, max: null, slow: false },
+  },
   contests: [],
   accounts: { signups_today: 0, logins_today: 0 },
 }
@@ -235,6 +244,15 @@ export default {
           text: this.$t("m.Realtime_Waiting", { count: this.s.judge.waiting }),
         })
       }
+      if (this.s.judge.turnaround.slow) {
+        list.push({
+          type: "warning",
+          icon: "el-icon-time",
+          text: this.$t("m.Realtime_Judge_Slow", {
+            seconds: this.seconds(this.s.judge.turnaround.median),
+          }),
+        })
+      }
       if (this.downServers.length) {
         list.push({
           type: "danger",
@@ -258,6 +276,7 @@ export default {
       const sub = this.s.submissions
       const ai = this.s.ai
       const done = sub.count - sub.unfinished
+      const turnaround = this.s.judge.turnaround
       return [
         {
           key: "online",
@@ -287,6 +306,20 @@ export default {
                 accepted: sub.accepted,
               })
             : "",
+        },
+        {
+          key: "judge",
+          label: this.$t("m.Realtime_Judge_Time"),
+          value: this.seconds(turnaround.median),
+          sub:
+            turnaround.max === null
+              ? ""
+              : this.$t("m.Realtime_Judge_Time_Sub", {
+                  minutes: recent,
+                  max: this.seconds(turnaround.max),
+                }),
+          series: this.s.timeline.judge_seconds,
+          unit: this.$t("m.Realtime_Seconds_Unit"),
         },
         {
           key: "ai",
@@ -359,6 +392,9 @@ export default {
           this.failed = true
         })
     },
+    seconds(value) {
+      return value === null || value === undefined ? "-" : value + "초"
+    },
     pct(part, whole) {
       return whole ? Math.round((100 * part) / whole) : 0
     },
@@ -371,7 +407,7 @@ export default {
       })
     },
     // 숫자 아래 작은 추이 그래프. 회색 선에 지금 칸만 강조한다
-    sparkOption(series) {
+    sparkOption(series, unit = "") {
       const last = series.length - 1
       const minutes = this.s.minutes.bucket
       return {
@@ -390,7 +426,7 @@ export default {
             `${this.$t("m.Realtime_Trend_Tip", {
               time: p[0].name,
               minutes,
-            })}: <b>${p[0].value}</b>`,
+            })}: <b>${typeof p[0].value === "number" ? p[0].value + unit : "-"}</b>`,
         },
         series: [
           {
@@ -435,7 +471,7 @@ export default {
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 12px;
 }
 

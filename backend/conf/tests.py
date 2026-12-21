@@ -319,3 +319,14 @@ class RealtimeStatusAPITest(APITestCase):
 
         self.assertEqual(data["online"]["now"], 2)
         self.assertEqual(data["timeline"]["online_users"][-1], 2)
+
+    def test_judge_turnaround(self):
+        for _ in range(3):
+            self.submit(self.student, JudgeStatus.ACCEPTED, 1)
+        for (sid, create_time), seconds in zip(Submission.objects.values_list("id", "create_time"), (2, 4, 30)):
+            Submission.objects.filter(id=sid).update(judge_end_time=create_time + timedelta(seconds=seconds))
+        self.submit(self.student, JudgeStatus.PENDING, 1)   # 아직 결과 없음
+
+        judge = self.client.get(self.url).data["data"]["judge"]["turnaround"]
+
+        self.assertEqual((judge["median"], judge["max"], judge["slow"]), (4.0, 30.0, False))

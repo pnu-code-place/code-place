@@ -9,6 +9,7 @@ Super Admin 이 수업이나 대회 중에 띄워 두고 보는 화면용이다.
 - 지금 접속 중인 학생은 `utils/online.py`가 남긴 분 단위 기록으로 센다. 최근 5분 안에 활동한 로그인 학생이다.
 """
 from collections import defaultdict
+from statistics import median
 from datetime import timedelta
 
 from django.db.models.functions import Trim
@@ -36,18 +37,38 @@ STUCK_TOP = 5
 
 # 채점이 끝나지 않은 제출은 맞았는지 틀렸는지 아직 모른다
 UNFINISHED = {JudgeStatus.PENDING, JudgeStatus.JUDGING}
+# shortcut: 기준값은 임의로 정했다. 운영의 채점 소요 시간 분포를 본 뒤 조정한다
+SLOW_JUDGE_SECONDS = 10
+BUCKETS = TIMELINE_MINUTES // BUCKET_MINUTES
+
+
+def _bucket_of(t, now):
+    """최근 60분을 5분 칸으로 나눈 칸 번호. 왼쪽이 오래된 칸이고, 범위 밖이면 -1"""
+    age = max(0.0, (now - t).total_seconds())
+    return BUCKETS - 1 - int(age // (BUCKET_MINUTES * 60))
 
 
 def _bucket_counts(times, now):
-    """최근 60분을 5분 칸으로 나눠 센다. 왼쪽이 오래된 칸이다."""
-    size = BUCKET_MINUTES * 60
-    counts = [0] * (TIMELINE_MINUTES // BUCKET_MINUTES)
+    counts = [0] * BUCKETS
     for t in times:
-        age = max(0.0, (now - t).total_seconds())
-        idx = len(counts) - 1 - int(age // size)
+        idx = _bucket_of(t, now)
         if idx >= 0:
             counts[idx] += 1
     return counts
+
+
+def _turnaround(subs):
+    """제출부터 결과가 나올 때까지 걸린 초. 학생이 실제로 기다린 시간이다"""
+    return [(s[0], (s[6] - s[0]).total_seconds()) for s in subs if s[6]]
+
+
+def _bucket_medians(pairs, now):
+    buckets = [[] for _ in range(BUCKETS)]
+    for t, seconds in pairs:
+        idx = _bucket_of(t, now)
+        if idx >= 0:
+            buckets[idx].append(seconds)
+    return [round(median(b), 1) if b else None for b in buckets]
 
 
 def _submissions(now):
@@ -55,7 +76,7 @@ def _submissions(now):
     return list(
         Submission.objects.filter(create_time__gte=now - timedelta(minutes=TIMELINE_MINUTES))
         .exclude(user_id__in=admin_ids)
-        .values_list("create_time", "result", "user_id", "problem_id", "contest_id", "language"))
+        .values_list("create_time", "result", "user_id", "problem_id", "contest_id", "language", "judge_end_time"))
 
 
 def _ai_logs(now):
@@ -69,7 +90,7 @@ def _ai_logs(now):
 def _stuck_problems(subs, logs, now):
     since = now - timedelta(minutes=STUCK_MINUTES)
     stat = defaultdict(lambda: {"submissions": 0, "wrong": 0, "accepted": 0, "users": set()})
-    for created, result, user_id, problem_id, _, _ in subs:
+    for created, result, user_id, problem_id, *_ in subs:
         if created < since:
             continue
         s = stat[problem_id]
@@ -107,13 +128,16 @@ def collect(now=None):
     recent_subs = [s for s in subs if s[0] >= recent]
     by_result = defaultdict(int)
     by_language = defaultdict(int)
-    for _, result, _, _, _, language in recent_subs:
+    for _, result, _, _, _, language, _ in recent_subs:
         by_result[result] += 1
         by_language[language] += 1
     recent_logs = [log for log in logs if log[0] >= recent]
+    turnaround = _turnaround(subs)
+    recent_turnaround = [seconds for t, seconds in turnaround if t >= recent]
+    judge_median = round(median(recent_turnaround), 1) if recent_turnaround else None
 
     contest_subs = defaultdict(lambda: {"submissions": 0, "users": set()})
-    for _, _, user_id, _, contest_id, _ in recent_subs:
+    for _, _, user_id, _, contest_id, *_ in recent_subs:
         if contest_id:
             contest_subs[contest_id]["submissions"] += 1
             contest_subs[contest_id]["users"].add(user_id)
@@ -121,9 +145,8 @@ def collect(now=None):
 
     # 접속 학생은 분 단위로 기록돼 있다. 5분 칸 경계가 제출 추이와 1분 안쪽으로 어긋날 수 있다
     end = online.minute_of(now.timestamp())
-    n = TIMELINE_MINUTES // BUCKET_MINUTES
     online_users = online.count_users(
-        [(end - (n - i) * BUCKET_MINUTES + 1, end - (n - 1 - i) * BUCKET_MINUTES) for i in range(n)])
+        [(end - (BUCKETS - i) * BUCKET_MINUTES + 1, end - (BUCKETS - 1 - i) * BUCKET_MINUTES) for i in range(BUCKETS)])
 
     today = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
     students = User.objects.filter(admin_type=AdminType.REGULAR_USER)
@@ -151,10 +174,16 @@ def collect(now=None):
             "submissions": _bucket_counts([s[0] for s in subs], now),
             "ai_questions": _bucket_counts([log[0] for log in logs], now),
             "online_users": online_users,
+            "judge_seconds": _bucket_medians(turnaround, now),
         },
         "stuck_problems": _stuck_problems(subs, logs, now),
         "judge": {
             "waiting": cache.llen(CacheKey.waiting_queue) or 0,
+            "turnaround": {
+                "median": judge_median,
+                "max": round(max(recent_turnaround), 1) if recent_turnaround else None,
+                "slow": judge_median is not None and judge_median >= SLOW_JUDGE_SECONDS,
+            },
             "servers": [{
                 "hostname": s.hostname,
                 "status": s.status,

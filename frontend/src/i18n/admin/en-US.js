@@ -458,6 +458,10 @@ export const m = {
   Realtime_Submissions_Sub: "학생 {users}명",
   Realtime_Accept_Rate: "최근 {minutes}분 정답률",
   Realtime_Accept_Rate_Sub: "채점 끝난 {done}건 중 {accepted}건",
+  Realtime_Judge_Time: "채점 소요 시간",
+  Realtime_Judge_Time_Sub: "최근 {minutes}분 중앙값, 최대 {max}",
+  Realtime_Judge_Slow: "채점이 느려요 (중앙값 {seconds})",
+  Realtime_Seconds_Unit: "초",
   Realtime_AI_Questions: "최근 {minutes}분 AI 질문",
   Realtime_AI_Questions_Sub:
     "학생 {users}명, 일반 {practice}건, 대회 {contest}건",
