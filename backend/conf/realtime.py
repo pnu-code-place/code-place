@@ -1,0 +1,178 @@
+"""관리자 실시간 현황.
+
+Super Admin 이 수업이나 대회 중에 띄워 두고 보는 화면용이다. 화면은 15초마다 다시 묻는다.
+
+- 학생 활동을 보려는 화면이라 관리자 계정의 제출과 AI 질문은 뺀다(AI 조교 현황과 같은 기준).
+- AI 질문의 일반, 대회 구분은 `mode` 가 아니라 문제가 대회 문제인지로 나눈다(AI 조교 현황 참고).
+- 결과는 10초 캐시한다. 관리자가 여럿 띄워 둬도 10초에 한 번만 계산한다.
+- 최근 60분 제출과 AI 질문을 한 번씩만 읽고, 요약, 5분 단위 추이, 막힌 문제를 거기서 함께 계산한다.
+"""
+from collections import defaultdict
+from datetime import timedelta
+
+from django.db.models.functions import Trim
+from django.utils import timezone
+
+from account.decorators import super_admin_required
+from account.models import AdminType, User
+from contest.models import Contest
+from problem.models import Problem, ProblemAIHintLog
+from submission.models import JudgeStatus, Submission
+from utils.api import APIView
+from utils.cache import cache
+from utils.constants import CacheKey
+
+from .models import JudgeServer
+
+CACHE_KEY = "admin:realtime_status"
+CACHE_SECONDS = 10
+RECENT_MINUTES = 10
+STUCK_MINUTES = 30
+TIMELINE_MINUTES = 60
+BUCKET_MINUTES = 5
+STUCK_TOP = 5
+
+# 채점이 끝나지 않은 제출은 맞았는지 틀렸는지 아직 모른다
+UNFINISHED = {JudgeStatus.PENDING, JudgeStatus.JUDGING}
+
+
+def _bucket_counts(times, now):
+    """최근 60분을 5분 칸으로 나눠 센다. 왼쪽이 오래된 칸이다."""
+    size = BUCKET_MINUTES * 60
+    counts = [0] * (TIMELINE_MINUTES // BUCKET_MINUTES)
+    for t in times:
+        age = max(0.0, (now - t).total_seconds())
+        idx = len(counts) - 1 - int(age // size)
+        if idx >= 0:
+            counts[idx] += 1
+    return counts
+
+
+def _submissions(now):
+    admin_ids = list(User.objects.exclude(admin_type=AdminType.REGULAR_USER).values_list("id", flat=True))
+    return list(
+        Submission.objects.filter(create_time__gte=now - timedelta(minutes=TIMELINE_MINUTES))
+        .exclude(user_id__in=admin_ids)
+        .values_list("create_time", "result", "user_id", "problem_id", "contest_id", "language"))
+
+
+def _ai_logs(now):
+    return list(
+        ProblemAIHintLog.objects.filter(created_at__gte=now - timedelta(minutes=TIMELINE_MINUTES),
+                                        user__admin_type=AdminType.REGULAR_USER)
+        .annotate(content=Trim("hint_content")).exclude(content="")
+        .values_list("created_at", "user_id", "problem_id", "problem__contest_id"))
+
+
+def _stuck_problems(subs, logs, now):
+    since = now - timedelta(minutes=STUCK_MINUTES)
+    stat = defaultdict(lambda: {"submissions": 0, "wrong": 0, "accepted": 0, "users": set()})
+    for created, result, user_id, problem_id, _, _ in subs:
+        if created < since:
+            continue
+        s = stat[problem_id]
+        s["submissions"] += 1
+        s["users"].add(user_id)
+        if result == JudgeStatus.ACCEPTED:
+            s["accepted"] += 1
+        elif result not in UNFINISHED:
+            s["wrong"] += 1
+    top = sorted((pid for pid, s in stat.items() if s["wrong"]),
+                 key=lambda pid: (stat[pid]["wrong"], stat[pid]["submissions"]), reverse=True)[:STUCK_TOP]
+    asked = defaultdict(int)
+    for created, _, problem_id, _ in logs:
+        if created >= since:
+            asked[problem_id] += 1
+    info = {p["id"]: p for p in Problem.objects.filter(id__in=top).values("id", "_id", "title", "contest_id")}
+    return [{
+        "display_id": info[pid]["_id"],
+        "title": info[pid]["title"],
+        "contest_id": info[pid]["contest_id"],
+        "submissions": stat[pid]["submissions"],
+        "wrong": stat[pid]["wrong"],
+        "accepted": stat[pid]["accepted"],
+        "users": len(stat[pid]["users"]),
+        "ai_questions": asked[pid],
+    } for pid in top if pid in info]
+
+
+def collect(now=None):
+    now = now or timezone.now()
+    recent = now - timedelta(minutes=RECENT_MINUTES)
+    subs = _submissions(now)
+    logs = _ai_logs(now)
+
+    recent_subs = [s for s in subs if s[0] >= recent]
+    by_result = defaultdict(int)
+    by_language = defaultdict(int)
+    for _, result, _, _, _, language in recent_subs:
+        by_result[result] += 1
+        by_language[language] += 1
+    recent_logs = [log for log in logs if log[0] >= recent]
+
+    contest_subs = defaultdict(lambda: {"submissions": 0, "users": set()})
+    for _, _, user_id, _, contest_id, _ in recent_subs:
+        if contest_id:
+            contest_subs[contest_id]["submissions"] += 1
+            contest_subs[contest_id]["users"].add(user_id)
+    running = Contest.objects.filter(visible=True, start_time__lte=now, end_time__gt=now).order_by("end_time")
+
+    today = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
+    students = User.objects.filter(admin_type=AdminType.REGULAR_USER)
+
+    return {
+        "generated_at": timezone.localtime(now).isoformat(),
+        "minutes": {"recent": RECENT_MINUTES, "stuck": STUCK_MINUTES, "timeline": TIMELINE_MINUTES,
+                    "bucket": BUCKET_MINUTES},
+        "submissions": {
+            "count": len(recent_subs),
+            "users": len({s[2] for s in recent_subs}),
+            "accepted": by_result.get(JudgeStatus.ACCEPTED, 0),
+            "unfinished": sum(by_result.get(r, 0) for r in UNFINISHED),
+            "by_result": [{"result": r, "count": c} for r, c in sorted(by_result.items(), key=lambda x: -x[1])],
+            "by_language": [{"language": k, "count": c} for k, c in sorted(by_language.items(), key=lambda x: -x[1])],
+        },
+        "ai": {
+            "questions": len(recent_logs),
+            "users": len({log[1] for log in recent_logs}),
+            "practice": sum(1 for log in recent_logs if log[3] is None),
+            "contest": sum(1 for log in recent_logs if log[3] is not None),
+        },
+        "timeline": {
+            "submissions": _bucket_counts([s[0] for s in subs], now),
+            "ai_questions": _bucket_counts([log[0] for log in logs], now),
+        },
+        "stuck_problems": _stuck_problems(subs, logs, now),
+        "judge": {
+            "waiting": cache.llen(CacheKey.waiting_queue) or 0,
+            "servers": [{
+                "hostname": s.hostname,
+                "status": s.status,
+                "cpu_usage": s.cpu_usage,
+                "memory_usage": s.memory_usage,
+                "task_number": s.task_number,
+            } for s in JudgeServer.objects.filter(is_disabled=False).order_by("hostname")],
+        },
+        "contests": [{
+            "id": c.id,
+            "title": c.title,
+            "end_time": timezone.localtime(c.end_time).isoformat(),
+            "submissions": contest_subs[c.id]["submissions"],
+            "users": len(contest_subs[c.id]["users"]),
+        } for c in running],
+        "accounts": {
+            "signups_today": students.filter(create_time__gte=today).count(),
+            "logins_today": students.filter(last_login__gte=today).count(),
+        },
+    }
+
+
+class RealtimeStatusAPI(APIView):
+
+    @super_admin_required
+    def get(self, request):
+        data = cache.get(CACHE_KEY)
+        if data is None:
+            data = collect()
+            cache.set(CACHE_KEY, data, CACHE_SECONDS)
+        return self.success(data)

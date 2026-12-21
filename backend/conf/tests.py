@@ -1,12 +1,18 @@
 import hashlib
+from datetime import timedelta
 from unittest import mock
 
 from django.conf import settings
 from django.utils import timezone
 
 from options.options import SysOptions
+from problem.models import AIHintMode, ProblemAIHintLog
+from problem.tests import ProblemCreateTestBase
+from submission.models import JudgeStatus, Submission
+from utils.cache import cache
 from utils.api.tests import APITestCase
 from .models import JudgeServer
+from .realtime import CACHE_KEY
 
 
 class SMTPConfigTest(APITestCase):
@@ -241,3 +247,60 @@ class DashboardInfoAPITest(APITestCase):
         resp = self.client.get(self.url)
         self.assertSuccess(resp)
         self.assertEqual(resp.data["data"]["user_count"], 1)
+
+
+class RealtimeStatusAPITest(APITestCase):
+
+    def setUp(self):
+        self.create_school_fixtures(college_id=1, college_name="Test", department_id=1, department_name="Test")
+        self.admin = self.create_super_admin()
+        self.student = self.create_user(email="s@test.com", username="student", password="test1234!", login=False)
+        self.problem = ProblemCreateTestBase.create_problem_with_custom_field(self.admin, _id="RT-1")
+        self.url = self.reverse("realtime_status_api")
+        cache.delete(CACHE_KEY)
+
+    def submit(self, user, result, minutes_ago):
+        s = Submission.objects.create(user_id=user.id, username=user.username, problem=self.problem,
+                                      code="x", language="Python3", result=result)
+        Submission.objects.filter(id=s.id).update(create_time=timezone.now() - timedelta(minutes=minutes_ago))
+
+    def ask(self, user, content, minutes_ago):
+        log = ProblemAIHintLog.objects.create(user=user, problem=self.problem, hint_content=content,
+                                              mode=AIHintMode.CHAT)
+        ProblemAIHintLog.objects.filter(id=log.id).update(created_at=timezone.now() - timedelta(minutes=minutes_ago))
+
+    def test_requires_super_admin(self):
+        self.client.logout()
+        self.create_admin(email="a@test.com", username="admin2")
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.data["error"], "permission-denied")
+
+    def test_counts_recent_student_activity_only(self):
+        self.submit(self.student, JudgeStatus.ACCEPTED, 1)
+        self.submit(self.student, JudgeStatus.WRONG_ANSWER, 2)
+        self.submit(self.student, JudgeStatus.WRONG_ANSWER, 20)   # 10분 밖, 30분 안
+        self.submit(self.student, JudgeStatus.WRONG_ANSWER, 90)   # 60분 밖
+        self.submit(self.admin, JudgeStatus.WRONG_ANSWER, 1)      # 관리자
+        self.ask(self.student, "답변", 3)
+        self.ask(self.student, "  ", 3)                           # 내용 없는 기록
+        self.ask(self.admin, "답변", 3)
+
+        data = self.client.get(self.url).data["data"]
+
+        self.assertEqual(data["submissions"]["count"], 2)
+        self.assertEqual(data["submissions"]["accepted"], 1)
+        self.assertEqual(data["submissions"]["users"], 1)
+        self.assertEqual(sum(data["timeline"]["submissions"]), 3)
+        self.assertEqual(data["ai"], {"questions": 1, "users": 1, "practice": 1, "contest": 0})
+        stuck = data["stuck_problems"][0]
+        self.assertEqual((stuck["display_id"], stuck["submissions"], stuck["wrong"], stuck["ai_questions"]),
+                         ("RT-1", 3, 2, 1))
+
+    def test_result_is_cached(self):
+        first = self.client.get(self.url).data["data"]
+        self.submit(self.student, JudgeStatus.ACCEPTED, 0)
+        self.assertEqual(self.client.get(self.url).data["data"]["submissions"]["count"],
+                         first["submissions"]["count"])
+        cache.delete(CACHE_KEY)
+        self.assertEqual(self.client.get(self.url).data["data"]["submissions"]["count"],
+                         first["submissions"]["count"] + 1)
