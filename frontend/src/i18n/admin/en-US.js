@@ -500,6 +500,9 @@ export const m = {
   Realtime_More: "상세",
   Realtime_Empty: "최근 기록이 없습니다.",
   Realtime_Alert: "경보: {name}",
+  Realtime_Alert_More: "경보 {count}종 더 있음",
+  Realtime_Alerts_Unreachable:
+    "경보 시스템(Alertmanager)에 연결할 수 없습니다.",
   Realtime_Infra: "인프라",
   Realtime_Infra_Grafana: "Grafana 상세 보기",
   Realtime_Infra_Not_In_Cluster:

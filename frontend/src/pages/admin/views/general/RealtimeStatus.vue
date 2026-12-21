@@ -13,6 +13,7 @@
           v-for="alert in alerts"
           :key="alert.text"
           :type="alert.type"
+          :title="alert.title"
           effect="dark"
           size="medium"
         >
@@ -291,6 +292,7 @@ const UNFINISHED = [6, 7]
 const JUDGE_WARNING_SECONDS = 5
 const JUDGE_DANGER_SECONDS = 10
 const LEVEL_COLOR = { warning: "#e6a23c", danger: "#f56c6c" }
+const MAX_ALERT_CHIPS = 5
 
 const EMPTY = {
   generated_at: "",
@@ -428,15 +430,49 @@ export default {
           }),
         })
       }
-      this.infra.alerts.forEach((alert) => {
+      if (this.infra.available && this.infra.alerts === null) {
         list.push({
-          type: ["p0", "critical"].includes(alert.severity)
-            ? "danger"
-            : "warning",
+          type: "info",
+          icon: "el-icon-warning-outline",
+          text: this.$t("m.Realtime_Alerts_Unreachable"),
+        })
+      }
+      // 같은 경보가 여러 대상에서 울리면 하나로 묶고, 위험한 것부터 몇 개만 보인다
+      const groups = {}
+      ;(this.infra.alerts || []).forEach((alert) => {
+        const g = groups[alert.name] || {
+          name: alert.name,
+          count: 0,
+          danger: false,
+          summary: alert.summary,
+        }
+        g.count += 1
+        g.danger =
+          g.danger || alert.priority === "P0" || alert.severity === "critical"
+        groups[alert.name] = g
+      })
+      const sorted = Object.values(groups).sort(
+        (a, b) => b.danger - a.danger || a.name.localeCompare(b.name),
+      )
+      sorted.slice(0, MAX_ALERT_CHIPS).forEach((g) => {
+        list.push({
+          type: g.danger ? "danger" : "warning",
           icon: "el-icon-bell",
-          text: this.$t("m.Realtime_Alert", { name: alert.name }),
+          title: g.summary,
+          text:
+            this.$t("m.Realtime_Alert", { name: g.name }) +
+            (g.count > 1 ? ` (${g.count})` : ""),
         })
       })
+      const rest = sorted.slice(MAX_ALERT_CHIPS)
+      if (rest.length) {
+        list.push({
+          type: "info",
+          icon: "el-icon-more",
+          title: rest.map((g) => g.name).join(", "),
+          text: this.$t("m.Realtime_Alert_More", { count: rest.length }),
+        })
+      }
       if (!list.length && this.s.generated_at) {
         list.push({
           type: "success",
