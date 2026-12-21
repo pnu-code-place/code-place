@@ -148,11 +148,11 @@
               </label>
             </div>
 
-            <div class="toggle-item">
+            <div v-if="aiAssistantSelectable" class="toggle-item">
               <span id="allow_ai_label" class="toggle-label">
                 {{ $t("m.AIAssistant_allow") }}
                 <el-tooltip
-                  content="대회 진행 중 AI힌트 기능을 허용합니다."
+                  content="대회 진행 중 AI 조교 사용을 허용합니다."
                   placement="top"
                 >
                   <i class="el-icon-question help-icon"></i>
@@ -170,6 +170,65 @@
                   :class="{ 'is-on': contest.ai_assistant_enabled }"
                 ></span>
               </label>
+            </div>
+          </div>
+
+          <!-- AI 조교 세부 설정, 대화형은 문제당 질문 횟수 입력 -->
+          <div
+            v-if="aiAssistantSelectable && contest.ai_assistant_enabled"
+            class="ai-panel"
+          >
+            <div class="ai-panel-row">
+              <span class="ai-panel-label">{{ $t("m.AIAssistant_Mode") }}</span>
+              <div class="segmented-control ai-segmented">
+                <label class="custom-radio">
+                  <input
+                    type="radio"
+                    v-model="contest.ai_assistant_mode"
+                    value="stage"
+                  />
+                  <span class="radio-text">{{
+                    $t("m.AIAssistant_Mode_Stage")
+                  }}</span>
+                </label>
+                <label class="custom-radio">
+                  <input
+                    type="radio"
+                    v-model="contest.ai_assistant_mode"
+                    value="chat"
+                  />
+                  <span class="radio-text">{{
+                    $t("m.AIAssistant_Mode_Chat")
+                  }}</span>
+                </label>
+              </div>
+              <span class="ai-panel-hint">{{
+                contest.ai_assistant_mode === "chat"
+                  ? $t("m.AIAssistant_Mode_Chat_Desc")
+                  : $t("m.AIAssistant_Mode_Stage_Desc")
+              }}</span>
+            </div>
+            <div class="ai-panel-row">
+              <span class="ai-panel-label">{{
+                $t("m.AIAssistant_Chat_Limit")
+              }}</span>
+              <template v-if="contest.ai_assistant_mode === 'chat'">
+                <el-input-number
+                  v-model="contest.ai_assistant_chat_limit"
+                  :min="1"
+                  :max="100"
+                  :step="1"
+                  step-strictly
+                  size="small"
+                  style="width: 120px"
+                />
+                <span class="ai-panel-unit">{{
+                  $t("m.AIAssistant_Limit_Unit")
+                }}</span>
+              </template>
+              <span v-else class="ai-panel-fixed">{{
+                $t("m.AIAssistant_Stage_Fixed")
+              }}</span>
             </div>
           </div>
         </div>
@@ -242,9 +301,22 @@ export default {
         visible: true,
         allow_paste: true,
         ai_assistant_enabled: false,
+        ai_assistant_mode: "stage",
+        ai_assistant_chat_limit: 3,
         allowed_ip_ranges: [{ value: "" }],
       },
     }
+  },
+  computed: {
+    // OI 대회는 AI 조교를 쓸 수 없음
+    aiAssistantSelectable() {
+      return this.contest.rule_type === "ACM"
+    },
+  },
+  watch: {
+    "contest.rule_type"(ruleType) {
+      if (ruleType !== "ACM") this.contest.ai_assistant_enabled = false
+    },
   },
   methods: {
     async saveContest() {
@@ -273,6 +345,14 @@ export default {
           await this.$refs.descEditor.uploadPendingImages()
       } catch (e) {
         this.$error("Image upload failed: " + e.message)
+        return
+      }
+      if (
+        this.contest.ai_assistant_enabled &&
+        this.contest.ai_assistant_mode === "chat" &&
+        !this.contest.ai_assistant_chat_limit
+      ) {
+        this.$error(this.$t("m.AIAssistant_Chat_Limit_Required"))
         return
       }
       let data = Object.assign({}, this.contest)
@@ -423,6 +503,58 @@ export default {
   gap: 32px;
   align-items: center;
   flex-wrap: wrap;
+}
+
+.ai-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-self: flex-start;
+  min-width: 480px;
+  max-width: 100%;
+  margin-top: 16px;
+  padding: 16px 20px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.ai-panel-row {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+}
+
+.ai-panel-label {
+  flex: 0 0 160px;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.ai-segmented {
+  flex-shrink: 0;
+  margin-top: 0;
+  background-color: #e8edf3;
+}
+
+.ai-panel-unit {
+  margin-left: 8px;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.ai-panel-hint {
+  margin-left: 12px;
+  white-space: nowrap;
+  font-size: 13px;
+  color: #94a3b8;
+}
+
+.ai-panel-fixed {
+  font-size: 14px;
+  color: #334155;
 }
 
 .toggle-item {

@@ -5,14 +5,24 @@ from account.models import UserScore, User, Department
 from ranking.serializers import HomeRankingSerializer, UserRankListSerializer, SurgeUserSerializer
 from utils.api import APIView
 
+RANK_MAX_LIMIT = 100
+
+
+def get_offset_limit(request, default_limit):
+    try:
+        offset = max(int(request.GET.get("offset", 0)), 0)
+        limit = int(request.GET.get("limit", default_limit))
+    except ValueError:
+        return 0, default_limit
+    return offset, min(max(limit, 0), RANK_MAX_LIMIT)
+
 
 class HomeRankingAPI(APIView):
 
     def get(self, request):
         # rank, avatar, tier, total_score, fluctuation
-        limit = request.GET.get('limit', 5)
         try:
-            ranking = UserScore.objects.all().order_by('-total_score')[:limit]
+            ranking = UserScore.objects.all().order_by('-total_score')[:5]
         except UserScore.DoesNotExist:
             return self.error('no user score table')
         return self.success(HomeRankingSerializer(ranking, many=True).data)
@@ -31,8 +41,7 @@ class UserRankAPI(APIView):
     #         profiles = profiles.filter(total_score__gt=0).order_by("-total_score")
     #     return self.success(self.paginate_data(request, profiles, RankInfoSerializer))
     def get(self, request):
-        offset = int(request.GET.get("offset", 0))
-        limit = int(request.GET.get("limit", 10))
+        offset, limit = get_offset_limit(request, 10)
 
         users = User.objects.prefetch_related('userprofile', 'userscore', 'usersolved') \
                     .order_by('-userscore__total_score')[offset:offset + limit]
@@ -52,8 +61,7 @@ class UserRankAPI(APIView):
 class SurgeUserRankAPI(APIView):
 
     def get(self, request):
-        offset = int(request.GET.get("offset", 0))
-        limit = int(request.GET.get("limit", 10))
+        offset, limit = get_offset_limit(request, 10)
 
         users = User.objects.prefetch_related('userprofile', 'userscore', 'usersolved') \
                     .order_by('-userscore__fluctuation')[offset:offset + limit]
@@ -73,7 +81,7 @@ class SurgeUserRankAPI(APIView):
 class MajorRankAPI(APIView):
 
     def get(self, request):
-        limit = int(request.GET.get("limit", 7))
+        _, limit = get_offset_limit(request, 7)
 
         major_ranks = Department.objects.annotate(
             score=Sum('userprofile__user__userscore__total_score'),

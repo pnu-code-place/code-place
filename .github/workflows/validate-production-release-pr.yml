@@ -13,8 +13,10 @@ jobs:
     steps:
       - name: Check if PR is from a release branch
         id: check_name
+        env:
+          HEAD_REF: ${{ github.head_ref }}
         run: |
-          if [[ ${{ github.head_ref }} =~ ^release- ]]; then
+          if [[ "$HEAD_REF" =~ ^release- ]]; then
             echo "is_release=true" >> $GITHUB_OUTPUT
           else
             echo "is_release=false" >> $GITHUB_OUTPUT

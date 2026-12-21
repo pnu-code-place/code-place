@@ -14,7 +14,7 @@ from submission.models import Submission, JudgeStatus
 from utils.api import APIView, validate_serializer
 from utils.shortcuts import rand_str
 from utils.tasks import delete_files
-from ..models import Contest, ContestAnnouncement, ACMContestRank, OIContestRank
+from ..models import Contest, ContestAnnouncement, ContestRuleType, ACMContestRank, OIContestRank
 from ..rank_cache import mark_public_rank_cache_stale
 from datetime import datetime
 from ..serializers import (
@@ -45,6 +45,8 @@ class ContestAPI(APIView):
                 ip_network(ip_range, strict=False)
             except ValueError:
                 return self.error(f"{ip_range} is not a valid cidr network")
+        if data["rule_type"] == ContestRuleType.OI:
+            data["ai_assistant_enabled"] = False
         contest = Contest.objects.create(**data)
         return self.success(ContestAdminSerializer(contest).data)
 
@@ -67,6 +69,8 @@ class ContestAPI(APIView):
                 ip_network(ip_range, strict=False)
             except ValueError:
                 return self.error(f"{ip_range} is not a valid cidr network")
+        if contest.rule_type == ContestRuleType.OI:
+            data["ai_assistant_enabled"] = False
         rank_was_enabled = not contest.real_time_rank and data.get("real_time_rank")
 
         for k, v in data.items():
@@ -99,7 +103,11 @@ class ContestAPI(APIView):
         contest_id = request.GET.get("id")
 
         if contest_id:
-            contest = Contest.objects.get(id=contest_id)
+            try:
+                contest = Contest.objects.get(id=contest_id)
+            except Contest.DoesNotExist:
+                return self.error("Contest does not exist")
+            ensure_created_by(contest, request.user)
             now = timezone.now()
             end_time = contest.end_time
             start_time = contest.start_time
@@ -207,6 +215,7 @@ class ACMContestHelper(APIView):
 
     @check_contest_permission(check_type="ranks")
     def get(self, request):
+        ensure_created_by(self.contest, request.user)
         ranks = ACMContestRank.objects.filter(contest=self.contest, accepted_number__gt=0) \
             .values("id", "user__username", "user__userprofile__real_name", "submission_info")
         results = []
@@ -227,9 +236,10 @@ class ACMContestHelper(APIView):
     @check_contest_permission(check_type="ranks")
     @validate_serializer(ACMContesHelperSerializer)
     def put(self, request):
+        ensure_created_by(self.contest, request.user)
         data = request.data
         try:
-            rank = ACMContestRank.objects.get(pk=data["rank_id"])
+            rank = ACMContestRank.objects.get(pk=data["rank_id"], contest=self.contest)
         except ACMContestRank.DoesNotExist:
             return self.error("Rank id does not exist")
         problem_rank_status = rank.submission_info.get(data["problem_id"])

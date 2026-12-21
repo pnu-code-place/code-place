@@ -1,5 +1,18 @@
+import io
+import logging
 import time
 import pickle
+
+from django.core.cache import cache
+
+logger = logging.getLogger(__name__)
+
+
+class _NumberOnlyUnpickler(pickle.Unpickler):
+    """django-redis가 저장한 숫자만 읽는다. Redis 값이 조작돼도 임의 객체를 만들지 못하게 클래스 로딩을 막는다"""
+
+    def find_class(self, module, name):
+        raise pickle.UnpicklingError(f"blocked {module}.{name}")
 
 
 class TokenBucket:
@@ -29,7 +42,7 @@ class TokenBucket:
             try:
                 value = value.decode()
             except UnicodeDecodeError:
-                value = pickle.loads(value)
+                value = _NumberOnlyUnpickler(io.BytesIO(value)).load()
         return float(value)
 
     def _init_key(self):
@@ -81,3 +94,23 @@ class TokenBucket:
                 return True, 0
             else:
                 return False, (num - cur_num) / self._fill_rate
+
+
+FAILURE_WINDOW_SEC = 10 * 60
+
+
+def failure_count(key):
+    # Redis 장애나 잘못된 값이면 로그인 등을 막지 않도록 0으로 본다
+    try:
+        return int(cache.get(key) or 0)
+    except Exception:
+        logger.warning("failure counter unavailable", exc_info=True)
+        return 0
+
+
+def record_failure(key, window=FAILURE_WINDOW_SEC):
+    try:
+        if not cache.add(key, 1, timeout=window):
+            cache.incr(key)
+    except Exception:
+        logger.warning("failure counter unavailable", exc_info=True)

@@ -123,4 +123,17 @@ class Tier:
 # 숫자를 바꾸려면 위 두 곳도 함께 손봐야 한다.
 HINT_LIMIT_PER_PROBLEM = 5
 
+
+class AIHintMode(Choices):
+    # stage: 5단계 힌트(힌트형), chat: 자유 질문(대화형)
+    STAGE = "stage"
+    CHAT = "chat"
+
+
+# 대화형 대회의 문제당 질문 횟수 기본값과 설정 가능 범위
+CONTEST_CHAT_LIMIT_DEFAULT = 3
+CONTEST_CHAT_LIMIT_MAX = 100
+# ACM 대회에서 AI 조교 1회 사용 시 총 시간에 더하는 벌점(초)
+AI_HINT_PENALTY_SEC = 5 * 60
+
 BOJ_SOURCE = "Baekjoon Online Judge"

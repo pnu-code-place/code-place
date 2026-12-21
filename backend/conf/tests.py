@@ -142,6 +142,8 @@ class JudgeServerHeartbeatTest(APITestCase):
         resp = self.client.post(self.url, data=data, **self.headers)
         self.assertSuccess(resp)
         self.assertEqual(JudgeServer.objects.get(hostname=self.data["hostname"]).judger_version, data["judger_version"])
+        # 헤더로 보낸 IP가 아니라 실제 접속 주소가 저장된다
+        self.assertEqual(JudgeServer.objects.get(hostname=self.data["hostname"]).ip, "127.0.0.1")
 
 
 class JudgeServerAPITest(APITestCase):

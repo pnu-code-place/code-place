@@ -27,10 +27,10 @@ patches:
 images:
   - name: backend
     newName: harbor.code-place-dev.kr/code-place-dev/backend
-    newTag: fcc38e26c911a200402f989da218a43b17a29d87-dev
+    newTag: dd46fc9cbf5b4200b23877ebad68ab74b9e36bb2-dev
   - name: frontend
     newName: harbor.code-place-dev.kr/code-place-dev/frontend
-    newTag: c854b253cf4a51884fc39fa3f2456fe21c575d64-dev
+    newTag: dd46fc9cbf5b4200b23877ebad68ab74b9e36bb2-dev
   - name: judge-server
     newName: harbor.code-place-dev.kr/code-place-dev/judge-server
     newTag: 1.0.3

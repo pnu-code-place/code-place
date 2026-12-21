@@ -4,7 +4,7 @@
     <div class="flex-container setting-content">
       <template v-for="session in sessions">
         <Card
-          :key="session.session_key"
+          :key="session.session_id"
           :padding="20"
           class="flex-child"
         >
@@ -15,7 +15,7 @@
               v-else
               type="warning"
               size="small"
-              @click="deleteSession(session.session_key)"
+              @click="deleteSession(session.session_id)"
               >Revoke
             </Button>
           </div>
