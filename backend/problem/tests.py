@@ -1447,6 +1447,149 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
         self.assertNotIn("단계 힌트", joined)
         self.assertIn("반복문 범위가 맞나요?", msgs[-1]["content"])
 
+    # ------------------------------------------------------------------
+    # 대화형 대회 자유 질문 (POST + contest_id)
+    # ------------------------------------------------------------------
+
+    def _post_contest_question(self, contest, problem, **data):
+        return self._post_question(problem_id=problem._id, contest_id=contest.id, **data)
+
+    @mock.patch("problem.ai_assistant.client.requests.post")
+    def test_contest_chat_question_streams_answer(self, mocked_post):
+        mocked_post.return_value = self._mock_streaming_response([
+            'data: {"choices":[{"delta":{"content":"답변"}}]}',
+            "data: [DONE]",
+        ])
+        contest, problem = self._make_contest("C-501", ai_assistant_mode=AIHintMode.CHAT)
+
+        body = self._streaming_body(self._post_contest_question(contest, problem))
+
+        self.assertIn('event: done', body)
+        self.assertNotIn('event: app-error', body)
+        saved_log = ProblemAIHintLog.objects.get(user=self.user, problem=problem)
+        self.assertEqual(saved_log.mode, AIHintMode.CHAT)
+        self.assertEqual(saved_log.hint_content, "답변")
+
+    @mock.patch("problem.ai_assistant.client.requests.post")
+    def test_contest_problem_question_requires_contest_id(self, mocked_post):
+        contest, problem = self._make_contest("C-502", ai_assistant_mode=AIHintMode.CHAT)
+
+        body = self._streaming_body(self._post_question(problem_id=problem._id))
+
+        self.assertIn('event: app-error', body)
+        self.assertIn("문제를 찾을 수 없습니다", body)
+        mocked_post.assert_not_called()
+
+    @mock.patch("problem.ai_assistant.client.requests.post")
+    def test_contest_chat_rejected_for_stage_contest(self, mocked_post):
+        contest, problem = self._make_contest("C-503")
+
+        body = self._streaming_body(self._post_contest_question(contest, problem))
+
+        self.assertIn('event: app-error', body)
+        self.assertIn("AI 조교 방식이 아닙니다", body)
+        mocked_post.assert_not_called()
+
+    @mock.patch("problem.ai_assistant.client.requests.post")
+    def test_stage_hint_rejected_for_chat_contest(self, mocked_post):
+        contest, problem = self._make_contest("C-504", ai_assistant_mode=AIHintMode.CHAT)
+
+        body = self._streaming_body(self.client.get(f"{self.url}?problem_id={problem._id}&contest_id={contest.id}"))
+
+        self.assertIn('event: app-error', body)
+        self.assertIn("AI 조교 방식이 아닙니다", body)
+        mocked_post.assert_not_called()
+
+    @mock.patch("problem.ai_assistant.client.requests.post")
+    def test_contest_chat_rejected_when_ai_disabled(self, mocked_post):
+        contest, problem = self._make_contest(
+            "C-505", ai_assistant_enabled=False, ai_assistant_mode=AIHintMode.CHAT,
+        )
+
+        body = self._streaming_body(self._post_contest_question(contest, problem))
+
+        self.assertIn("AI 조교를 사용할 수 없습니다", body)
+        mocked_post.assert_not_called()
+
+    @mock.patch("problem.ai_assistant.client.requests.post")
+    def test_contest_chat_requires_password_session(self, mocked_post):
+        contest, problem = self._make_contest("C-506", password="secret", ai_assistant_mode=AIHintMode.CHAT)
+
+        body = self._streaming_body(self._post_contest_question(contest, problem))
+
+        self.assertIn("permission-denied", body)
+        mocked_post.assert_not_called()
+
+    @mock.patch("problem.ai_assistant.client.requests.post")
+    def test_oi_contest_blocks_ai_assistant(self, mocked_post):
+        """OI 대회는 AI 조교가 켜진 값으로 저장돼 있어도 두 방식 모두 거부"""
+        for problem_id, mode in (("C-507", AIHintMode.STAGE), ("C-508", AIHintMode.CHAT)):
+            contest, problem = self._make_contest(
+                problem_id, rule_type=ContestRuleType.OI, ai_assistant_mode=mode,
+            )
+            if mode == AIHintMode.STAGE:
+                resp = self.client.get(f"{self.url}?problem_id={problem._id}&contest_id={contest.id}")
+            else:
+                cache.delete(self.busy_key)
+                resp = self._post_contest_question(contest, problem)
+            self.assertIn("AI 조교를 사용할 수 없습니다", self._streaming_body(resp))
+        mocked_post.assert_not_called()
+
+    @mock.patch("problem.ai_assistant.client.requests.post")
+    def test_contest_chat_question_limit(self, mocked_post):
+        contest, problem = self._make_contest(
+            "C-509", ai_assistant_mode=AIHintMode.CHAT, ai_assistant_chat_limit=2,
+        )
+        for i in range(2):
+            ProblemAIHintLog.objects.create(
+                user=self.user, problem=problem, hint_content=f"답변 {i}",
+                mode=AIHintMode.CHAT, student_question="질문",
+            )
+
+        body = self._streaming_body(self._post_contest_question(contest, problem))
+
+        self.assertIn("problem-limit-exceeded", body)
+        self.assertIn("(2회)", body)
+        mocked_post.assert_not_called()
+
+    @mock.patch("problem.ai_assistant.client.requests.post")
+    def test_contest_chat_limit_ignores_failed_requests(self, mocked_post):
+        """답변을 못 받고 남은 빈 기록은 횟수에 세지 않음"""
+        mocked_post.return_value = self._mock_streaming_response([
+            'data: {"choices":[{"delta":{"content":"답변"}}]}',
+            "data: [DONE]",
+        ])
+        contest, problem = self._make_contest(
+            "C-510", ai_assistant_mode=AIHintMode.CHAT, ai_assistant_chat_limit=2,
+        )
+        ProblemAIHintLog.objects.create(
+            user=self.user, problem=problem, hint_content="답변", mode=AIHintMode.CHAT, student_question="질문",
+        )
+        failed = ProblemAIHintLog.objects.create(
+            user=self.user, problem=problem, hint_content="", mode=AIHintMode.CHAT, student_question="질문",
+        )
+        ProblemAIHintLog.objects.filter(pk=failed.pk).update(created_at=timezone.now() - timedelta(minutes=10))
+
+        body = self._streaming_body(self._post_contest_question(contest, problem))
+
+        self.assertNotIn('event: app-error', body)
+        mocked_post.assert_called_once()
+
+    @mock.patch("problem.ai_assistant.client.requests.post")
+    def test_contest_chat_limit_counts_request_in_progress(self, mocked_post):
+        """방금 만들어진 빈 기록은 답변 생성 중인 요청으로 보고 횟수에 셈"""
+        contest, problem = self._make_contest(
+            "C-511", ai_assistant_mode=AIHintMode.CHAT, ai_assistant_chat_limit=1,
+        )
+        ProblemAIHintLog.objects.create(
+            user=self.user, problem=problem, hint_content="", mode=AIHintMode.CHAT, student_question="질문",
+        )
+
+        body = self._streaming_body(self._post_contest_question(contest, problem))
+
+        self.assertIn("problem-limit-exceeded", body)
+        mocked_post.assert_not_called()
+
     @mock.patch("problem.ai_assistant.client.requests.post")
     def test_stage_hint_limit_ignores_chat_logs(self, mocked_post):
         for i in range(HINT_LIMIT_PER_PROBLEM):
@@ -1800,6 +1943,44 @@ class AIHintHistoryAPITest(ProblemCreateTestBase):
         self.assertEqual(len(logs), 2)
         self.assertEqual(logs[0]["mode"], AIHintMode.STAGE)
         self.assertEqual(logs[1]["hint_content"], "[2단계] 힌트")
+
+    def test_get_history_returns_stage_usage_and_limit(self):
+        self.client.force_login(self.user)
+        contest, problem = self._make_contest("C-402")
+        ProblemAIHintLog.objects.create(user=self.user, problem=problem, hint_content="[1단계] 힌트")
+        ProblemAIHintLog.objects.create(user=self.user, problem=problem, hint_content="")
+
+        data = self.client.get(f"{self.url}?problem_id={problem._id}&contest_id={contest.id}").data["data"]
+
+        self.assertEqual(data["mode"], AIHintMode.STAGE)
+        self.assertEqual(data["used"], 1)
+        self.assertEqual(data["limit"], HINT_LIMIT_PER_PROBLEM)
+
+    def test_get_history_chat_contest_returns_chat_logs_and_limit(self):
+        self.client.force_login(self.user)
+        contest, problem = self._make_contest(
+            "C-403", ai_assistant_mode=AIHintMode.CHAT, ai_assistant_chat_limit=7,
+        )
+        ProblemAIHintLog.objects.create(
+            user=self.user, problem=problem, hint_content="답변", mode=AIHintMode.CHAT, student_question="질문",
+        )
+        ProblemAIHintLog.objects.create(user=self.user, problem=problem, hint_content="[1단계] 힌트")
+
+        data = self.client.get(f"{self.url}?problem_id={problem._id}&contest_id={contest.id}").data["data"]
+
+        self.assertEqual(len(data["logs"]), 1)
+        self.assertEqual(data["logs"][0]["student_question"], "질문")
+        self.assertEqual(data["mode"], AIHintMode.CHAT)
+        self.assertEqual(data["used"], 1)
+        self.assertEqual(data["limit"], 7)
+
+    def test_get_history_practice_problem_has_no_limit(self):
+        self.client.force_login(self.user)
+
+        data = self.client.get(f"{self.url}?problem_id={self.problem._id}").data["data"]
+
+        self.assertIsNone(data["limit"])
+        self.assertEqual(data["used"], 0)
 
     def test_get_history_contest_requires_password_session(self):
         self.client.force_login(self.user)

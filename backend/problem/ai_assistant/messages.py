@@ -1,6 +1,4 @@
 """AI 조교 API가 학생에게 보내는 안내 문구"""
-from utils.constants import HINT_LIMIT_PER_PROBLEM
-
 from .chat_hint import MAX_QUESTION_LENGTH
 
 
@@ -17,9 +15,7 @@ class AIHintMessage:
     QUESTION_TOO_LONG = f"질문은 최대 {MAX_QUESTION_LENGTH}자까지 보낼 수 있습니다."
     BUSY = "아직 답변 중이에요! 끝나면 다시 물어봐 주세요 🙂"
     THROTTLED = "{wait}초 뒤에 다시 물어봐 주세요 🙂"
-    LIMIT_EXCEEDED = (
-        f"이 문제에 대한 AI 조교 사용 횟수({HINT_LIMIT_PER_PROBLEM}회)를 모두 소진했습니다. "
-        "이전 답변을 복습해 보세요."
-    )
+    CONTEST_AI_MODE_MISMATCH = "이 대회에서 설정한 AI 조교 방식이 아닙니다."
+    LIMIT_EXCEEDED = "이 문제에 대한 AI 조교 사용 횟수({limit}회)를 모두 소진했습니다. 이전 답변을 복습해 보세요."
     STAGE_HINT_FAILED = "힌트를 생성하지 못했습니다."
     CHAT_ANSWER_FAILED = "답변을 생성하지 못했습니다."
