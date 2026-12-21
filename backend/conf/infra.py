@@ -1,6 +1,7 @@
 """관리자 실시간 현황의 인프라 묶음.
 
 Grafana가 읽는 Prometheus에 정해 둔 질의만 서버가 보낸다. 화면에서 질의를 받지 않는다.
+경보는 Alertmanager에서 실제로 알림이 나가는 것만 가져와 Discord 알림과 같게 맞춘다.
 dev와 prod가 같은 Prometheus를 쓰므로, 파드에 마운트된 네임스페이스로 자기 환경만 고른다.
 클러스터 밖(로컬 개발)에서는 네임스페이스 파일이 없어 묻지 않는다.
 """
@@ -18,6 +19,8 @@ from utils.shortcuts import get_env
 logger = logging.getLogger(__name__)
 
 PROMETHEUS_URL = get_env("PROMETHEUS_URL", "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090")
+ALERTMANAGER_URL = get_env("ALERTMANAGER_URL",
+                           "http://kube-prometheus-stack-alertmanager.monitoring.svc.cluster.local:9093")
 GRAFANA_URL = get_env("GRAFANA_URL", "https://monitoring.code-place-dev.kr")
 NAMESPACE_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/namespace"
 CACHE_KEY = "admin:realtime_infra"
@@ -39,13 +42,17 @@ def _namespace():
         return None
 
 
-def _get(path, **params):
+def _request(url, params):
     remaining = getattr(_local, "deadline", float("inf")) - time.monotonic()
     if remaining <= 0:
         raise requests.Timeout("realtime infra total time exceeded")
-    resp = requests.get(PROMETHEUS_URL + path, params=params, timeout=min(TIMEOUT_SECONDS, remaining))
+    resp = requests.get(url, params=params, timeout=min(TIMEOUT_SECONDS, remaining))
     resp.raise_for_status()
-    body = resp.json()
+    return resp.json()
+
+
+def _get(path, **params):
+    body = _request(PROMETHEUS_URL + path, params)
     if body.get("status") != "success":
         raise ValueError(body.get("error") or "prometheus query failed")
     return body["data"]
@@ -91,12 +98,14 @@ def _workloads(ns):
 
 
 def _nodes():
+    # node-exporter의 instance는 IP:포트라서 노드 이름으로 바꿔 보여 준다
+    names = {labels.get("instance"): labels.get("nodename") for labels, _ in _vector("node_uname_info")}
     cpu = _by('1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m]))', "instance")
     memory = _by("1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes", "instance")
     disk = _by('1 - node_filesystem_avail_bytes{mountpoint="/", fstype!~"tmpfs|overlay"}'
                ' / node_filesystem_size_bytes{mountpoint="/", fstype!~"tmpfs|overlay"}', "instance")
     return [{
-        "name": instance.split(":")[0],
+        "name": names.get(instance) or instance.split(":")[0],
         "cpu": round(cpu[instance] * 100),
         "memory": round(memory.get(instance, 0) * 100),
         "disk": round(disk.get(instance, 0) * 100),
@@ -127,20 +136,30 @@ def _storage(ns):
 
 
 def _alerts(ns):
-    """지금 울리는 경보. 다른 code-place 환경(dev/prod)의 경보는 뺀다"""
-    firing = []
-    for alert in _get("/api/v1/alerts")["alerts"]:
+    """지금 알림이 나가는 경보.
+
+    Prometheus에는 Watchdog처럼 늘 켜진 경보, info 등급, 일부러 묵음 처리한 dev 경보까지 있다.
+    Alertmanager에서 silence와 inhibit가 아닌 것 중 *-muted가 아닌 수신자로 가는 것만 남긴다.
+    다른 code-place 환경(dev/prod)의 경보는 뺀다.
+    """
+    params = {"active": "true", "silenced": "false", "inhibited": "false", "unprocessed": "false"}
+    notifying = []
+    for alert in _request(ALERTMANAGER_URL + "/api/v2/alerts", params):
         labels = alert.get("labels", {})
         alert_ns = labels.get("namespace", "")
-        if alert.get("state") != "firing" or (alert_ns.startswith("code-place-") and alert_ns != ns):
+        receivers = [r.get("name", "") for r in alert.get("receivers", [])]
+        if not any(not name.endswith("-muted") for name in receivers):
             continue
-        firing.append({
+        if alert_ns.startswith("code-place-") and alert_ns != ns:
+            continue
+        notifying.append({
             "name": labels.get("alertname", ""),
             "severity": labels.get("severity", ""),
+            "priority": labels.get("priority", ""),
             "summary": alert.get("annotations", {}).get("summary", ""),
-            "since": alert.get("activeAt"),
+            "since": alert.get("startsAt"),
         })
-    return firing
+    return notifying
 
 
 def collect():
@@ -149,11 +168,17 @@ def collect():
         return {"available": False, "reason": "not_in_cluster", "grafana_url": GRAFANA_URL}
     _local.deadline = time.monotonic() + TOTAL_SECONDS
     try:
+        alerts = _alerts(ns)
+    except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+        # Alertmanager만 문제여도 나머지 인프라 정보는 보여 준다. None이면 화면이 조회 실패로 표시
+        logger.warning("realtime alert query failed: %s", exc)
+        alerts = None
+    try:
         return {
             "available": True,
             "namespace": ns,
             "grafana_url": GRAFANA_URL,
-            "alerts": _alerts(ns),
+            "alerts": alerts,
             "workloads": _workloads(ns),
             "nodes": _nodes(),
             "storage": _storage(ns),

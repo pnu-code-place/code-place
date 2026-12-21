@@ -344,9 +344,10 @@ class InfraStatusTest(SimpleTestCase):
         "kube_pod_status_ready": [({"pod": "postgres-1"}, 1), ({"pod": "postgres-2"}, 1)],
         "kube_pod_container_status_restarts_total": [({"pod": "backend-7c9d8f6b5-x2k4p"}, 2.0),
                                                      ({"pod": "backend-7c9d8f6b5-q9w8e"}, 1.0)],
-        "node_cpu_seconds_total": [({"instance": "node-a:9100"}, 0.42)],
-        "node_memory_MemAvailable_bytes": [({"instance": "node-a:9100"}, 0.6)],
-        "node_filesystem_avail_bytes": [({"instance": "node-a:9100"}, 0.81)],
+        "node_uname_info": [({"instance": "10.0.0.1:9100", "nodename": "node-a"}, 1)],
+        "node_cpu_seconds_total": [({"instance": "10.0.0.1:9100"}, 0.42)],
+        "node_memory_MemAvailable_bytes": [({"instance": "10.0.0.1:9100"}, 0.6)],
+        "node_filesystem_avail_bytes": [({"instance": "10.0.0.1:9100"}, 0.81)],
         "kubelet_volume_stats_used_bytes": [({"persistentvolumeclaim": "postgres-1"}, 8e9)],
         "kubelet_volume_stats_capacity_bytes": [({"persistentvolumeclaim": "postgres-1"}, 10e9)],
         "cnpg_pg_database_size_bytes": [({}, 7.5e8)],
@@ -354,16 +355,22 @@ class InfraStatusTest(SimpleTestCase):
         "redis_memory_max_bytes": [({}, 0)],
     }
     ALERTS = [
-        {"state": "firing", "labels": {"alertname": "PostgresUnavailable", "severity": "p0", "namespace": NS},
-         "annotations": {"summary": "db down"}, "activeAt": "2026-12-21T00:00:00Z"},
-        {"state": "firing", "labels": {"alertname": "BackendTargetDown", "namespace": "code-place-dev"}},
-        {"state": "pending", "labels": {"alertname": "ApiLatencyHigh", "namespace": NS}},
-        {"state": "firing", "labels": {"alertname": "LokiUnavailable", "namespace": "monitoring"}},
+        {"labels": {"alertname": "PostgresUnavailable", "severity": "critical", "priority": "P0", "namespace": NS},
+         "annotations": {"summary": "db down"}, "startsAt": "2026-12-21T00:00:00Z",
+         "receivers": [{"name": "p0-discord"}]},
+        {"labels": {"alertname": "BackendTargetDown", "priority": "P0", "namespace": "code-place-dev"},
+         "receivers": [{"name": "p0-discord"}]},
+        {"labels": {"alertname": "PublicEndpointDown", "severity": "warning", "namespace": NS},
+         "receivers": [{"name": "dev-p1-muted"}]},
+        {"labels": {"alertname": "Watchdog", "severity": "none"}, "receivers": [{"name": "unmatched-muted"}]},
+        {"labels": {"alertname": "LonghornDiskUsageHigh", "severity": "warning", "namespace": "longhorn-system"},
+         "receivers": [{"name": "p1-discord"}]},
     ]
 
     def fake_get(self, url, params=None, timeout=None):
-        if url.endswith("/api/v1/alerts"):
-            data = {"alerts": self.ALERTS}
+        if url.endswith("/api/v2/alerts"):
+            self.assertEqual(params["silenced"], "false")
+            return mock.Mock(json=lambda: self.ALERTS, raise_for_status=lambda: None)
         else:
             name = next(k for k in self.VECTORS if k in params["query"])
             data = {"result": [{"metric": m, "value": [0, str(v)]} for m, v in self.VECTORS[name]]}
@@ -381,7 +388,7 @@ class InfraStatusTest(SimpleTestCase):
             data = infra.collect()
 
         self.assertTrue(data["available"])
-        self.assertEqual([a["name"] for a in data["alerts"]], ["PostgresUnavailable", "LokiUnavailable"])
+        self.assertEqual([a["name"] for a in data["alerts"]], ["PostgresUnavailable", "LonghornDiskUsageHigh"])
         backend = data["workloads"][0]
         self.assertEqual((backend["name"], backend["ready"], backend["desired"], backend["ok"], backend["restarts_1h"]),
                          ("backend", 5, 6, False, 3))
@@ -402,3 +409,17 @@ class InfraStatusTest(SimpleTestCase):
                 mock.patch("conf.infra.requests.get", side_effect=self.fake_get) as get:
             self.assertEqual(infra.collect()["reason"], "prometheus_unreachable")
         self.assertLessEqual(get.call_count, 2)
+
+    @mock.patch.dict("os.environ", {"PROMETHEUS_NAMESPACE": NS})
+    def test_alertmanager_down_keeps_other_infra(self):
+        def get(url, params=None, timeout=None):
+            if url.endswith("/api/v2/alerts"):
+                raise infra.requests.ConnectionError
+            return self.fake_get(url, params, timeout)
+
+        with mock.patch("conf.infra.requests.get", side_effect=get):
+            data = infra.collect()
+
+        self.assertTrue(data["available"])
+        self.assertIsNone(data["alerts"])
+        self.assertTrue(data["workloads"])
