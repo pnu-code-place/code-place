@@ -357,12 +357,13 @@ class InfraStatusTest(SimpleTestCase):
     ALERTS = [
         {"labels": {"alertname": "PostgresUnavailable", "severity": "critical", "priority": "P0", "namespace": NS},
          "annotations": {"summary": "db down"}, "startsAt": "2026-12-21T00:00:00Z",
-         "receivers": [{"name": "p0-discord"}]},
+         "receivers": [{"name": "monitoring/codeplace-alert-routing/p0-discord"}]},
         {"labels": {"alertname": "BackendTargetDown", "priority": "P0", "namespace": "code-place-dev"},
          "receivers": [{"name": "p0-discord"}]},
         {"labels": {"alertname": "PublicEndpointDown", "severity": "warning", "namespace": NS},
-         "receivers": [{"name": "dev-p1-muted"}]},
-        {"labels": {"alertname": "Watchdog", "severity": "none"}, "receivers": [{"name": "unmatched-muted"}]},
+         "receivers": [{"name": "monitoring/codeplace-alert-routing/dev-p1-muted"}]},
+        {"labels": {"alertname": "Watchdog", "severity": "none"},
+         "receivers": [{"name": "monitoring/codeplace-alert-routing/unmatched-muted"}, {"name": "null"}]},
         {"labels": {"alertname": "LonghornDiskUsageHigh", "severity": "warning", "namespace": "longhorn-system"},
          "receivers": [{"name": "p1-discord"}]},
     ]

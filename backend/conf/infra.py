@@ -139,16 +139,21 @@ def _alerts(ns):
     """지금 알림이 나가는 경보.
 
     Prometheus에는 Watchdog처럼 늘 켜진 경보, info 등급, 일부러 묵음 처리한 dev 경보까지 있다.
-    Alertmanager에서 silence와 inhibit가 아닌 것 중 *-muted가 아닌 수신자로 가는 것만 남긴다.
+    Alertmanager에서 silence와 inhibit가 아닌 것 중 실제로 내보내는 수신자로 가는 것만 남긴다.
+    수신자 이름은 '네임스페이스/설정이름/수신자'이고, *-muted와 차트 기본 'null'은 버리는 수신자다.
     다른 code-place 환경(dev/prod)의 경보는 뺀다.
     """
     params = {"active": "true", "silenced": "false", "inhibited": "false", "unprocessed": "false"}
+
+    def sends(receiver):
+        name = receiver.get("name", "").rsplit("/", 1)[-1]
+        return name != "null" and not name.endswith("-muted")
+
     notifying = []
     for alert in _request(ALERTMANAGER_URL + "/api/v2/alerts", params):
         labels = alert.get("labels", {})
         alert_ns = labels.get("namespace", "")
-        receivers = [r.get("name", "") for r in alert.get("receivers", [])]
-        if not any(not name.endswith("-muted") for name in receivers):
+        if not any(sends(r) for r in alert.get("receivers", [])):
             continue
         if alert_ns.startswith("code-place-") and alert_ns != ns:
             continue
