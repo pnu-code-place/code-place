@@ -25,6 +25,7 @@ from utils import online
 from utils.cache import cache
 from utils.constants import CacheKey
 
+from . import infra
 from .models import JudgeServer
 
 CACHE_KEY = "admin:realtime_status"
@@ -199,6 +200,7 @@ def collect(now=None):
             "submissions": contest_subs[c.id]["submissions"],
             "users": len(contest_subs[c.id]["users"]),
         } for c in running],
+        "infra": infra.collect_cached(),
         "accounts": {
             "signups_today": students.filter(create_time__gte=today).count(),
             "logins_today": students.filter(last_login__gte=today).count(),

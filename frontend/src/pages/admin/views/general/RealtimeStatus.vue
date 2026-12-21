@@ -159,6 +159,81 @@
         </Panel>
       </el-col>
     </el-row>
+
+    <Panel :title="$t('m.Realtime_Infra')">
+      <a
+        v-if="infra.grafana_url"
+        slot="header"
+        :href="infra.grafana_url"
+        target="_blank"
+        rel="noopener"
+        class="detail-link"
+        >{{ $t("m.Realtime_Infra_Grafana") }}</a
+      >
+      <p v-if="!infra.available" class="empty">{{ infraUnavailableText }}</p>
+      <el-row v-else :gutter="24">
+        <el-col :xs="24" :md="8">
+          <p class="infra-title">{{ $t("m.Realtime_Infra_Services") }}</p>
+          <div class="svc" v-for="w in infra.workloads" :key="w.name">
+            <i
+              :class="w.ok ? 'el-icon-circle-check ok' : 'el-icon-warning bad'"
+            ></i>
+            <span class="svc-name">{{ w.name }}</span>
+            <b :class="{ bad: !w.ok }">{{ w.ready }} / {{ w.desired }}</b>
+            <span v-if="w.restarts_1h" class="svc-restart">{{
+              $t("m.Realtime_Infra_Restarts", { count: w.restarts_1h })
+            }}</span>
+          </div>
+        </el-col>
+        <el-col :xs="24" :md="8">
+          <p class="infra-title">{{ $t("m.Realtime_Infra_Nodes") }}</p>
+          <div class="node" v-for="node in infra.nodes" :key="node.name">
+            <p class="node-name">{{ node.name }}</p>
+            <div class="usage" v-for="u in nodeUsage(node)" :key="u.label">
+              <span class="usage-label">{{ u.label }}</span>
+              <span class="usage-track"
+                ><i
+                  :style="{
+                    width: u.percent + '%',
+                    background: levelColor(u.percent),
+                  }"
+                ></i
+              ></span>
+              <b>{{ u.percent }}%</b>
+            </div>
+          </div>
+        </el-col>
+        <el-col :xs="24" :md="8">
+          <p class="infra-title">{{ $t("m.Realtime_Infra_Storage") }}</p>
+          <div class="usage" v-for="v in infra.storage.volumes" :key="v.name">
+            <span class="usage-label wide" :title="v.name">{{ v.name }}</span>
+            <span class="usage-track"
+              ><i
+                :style="{
+                  width: v.percent + '%',
+                  background: levelColor(v.percent),
+                }"
+              ></i
+            ></span>
+            <b>{{ v.percent }}%</b>
+          </div>
+          <p class="store-line">
+            {{ $t("m.Realtime_Infra_DB_Size") }}
+            <b>{{ bytes(infra.storage.db_bytes) }}</b>
+          </p>
+          <p class="store-line">
+            {{ $t("m.Realtime_Infra_Redis") }}
+            <b>{{ bytes(infra.storage.redis_used_bytes) }}</b>
+            /
+            {{
+              infra.storage.redis_max_bytes
+                ? bytes(infra.storage.redis_max_bytes)
+                : $t("m.Realtime_Infra_No_Limit")
+            }}
+          </p>
+        </el-col>
+      </el-row>
+    </Panel>
   </div>
 </template>
 
@@ -196,6 +271,19 @@ const EMPTY = {
   },
   contests: [],
   accounts: { signups_today: 0, logins_today: 0 },
+  infra: { available: false, reason: "", grafana_url: "" },
+}
+
+const EMPTY_INFRA = {
+  alerts: [],
+  workloads: [],
+  nodes: [],
+  storage: {
+    volumes: [],
+    db_bytes: null,
+    redis_used_bytes: null,
+    redis_max_bytes: null,
+  },
 }
 
 export default {
@@ -226,6 +314,15 @@ export default {
         time: this.clock(this.s.generated_at, true),
       })
     },
+    infra() {
+      return { ...EMPTY_INFRA, ...this.s.infra }
+    },
+    infraUnavailableText() {
+      if (!this.s.generated_at) return ""
+      return this.infra.reason === "not_in_cluster"
+        ? this.$t("m.Realtime_Infra_Not_In_Cluster")
+        : this.$t("m.Realtime_Infra_Unreachable")
+    },
     normalServers() {
       return this.s.judge.servers.filter((srv) => srv.status === "normal")
     },
@@ -242,6 +339,16 @@ export default {
           type: "warning",
           icon: "el-icon-time",
           text: this.$t("m.Realtime_Waiting", { count: this.s.judge.waiting }),
+        })
+      }
+      if (
+        this.s.infra.available === false &&
+        this.s.infra.reason === "prometheus_unreachable"
+      ) {
+        list.push({
+          type: "info",
+          icon: "el-icon-warning-outline",
+          text: this.$t("m.Realtime_Infra_Unreachable"),
         })
       }
       if (this.s.judge.turnaround.slow) {
@@ -262,6 +369,15 @@ export default {
           }),
         })
       }
+      this.infra.alerts.forEach((alert) => {
+        list.push({
+          type: ["p0", "critical"].includes(alert.severity)
+            ? "danger"
+            : "warning",
+          icon: "el-icon-bell",
+          text: this.$t("m.Realtime_Alert", { name: alert.name }),
+        })
+      })
       if (!list.length && this.s.generated_at) {
         list.push({
           type: "success",
@@ -391,6 +507,30 @@ export default {
           if (seq !== this.requestSeq) return
           this.failed = true
         })
+    },
+    nodeUsage(node) {
+      return [
+        { label: this.$t("m.Realtime_Infra_CPU"), percent: node.cpu },
+        { label: this.$t("m.Realtime_Infra_Memory"), percent: node.memory },
+        { label: this.$t("m.Realtime_Infra_Disk"), percent: node.disk },
+      ]
+    },
+    // 사용률이 높을수록 경고색. 80% 주의, 90% 위험
+    levelColor(percent) {
+      if (percent >= 90) return "#f56c6c"
+      if (percent >= 80) return "#e6a23c"
+      return "#409eff"
+    },
+    bytes(value) {
+      if (value === null || value === undefined) return "-"
+      const units = ["B", "KB", "MB", "GB", "TB"]
+      let v = value
+      let i = 0
+      while (v >= 1024 && i < units.length - 1) {
+        v /= 1024
+        i += 1
+      }
+      return `${v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`
     },
     seconds(value) {
       return value === null || value === undefined ? "-" : value + "초"
@@ -642,6 +782,97 @@ export default {
 
 .detail-link {
   font-size: 12px;
+}
+
+.infra-title {
+  margin: 0 0 8px;
+  color: #303133;
+  font-weight: 600;
+}
+
+.svc {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 13px;
+
+  .ok {
+    color: #67c23a;
+  }
+
+  .bad {
+    color: #f56c6c;
+  }
+
+  b {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.svc-name {
+  flex: 1;
+  color: #606266;
+}
+
+.svc-restart {
+  color: #e6a23c;
+  font-size: 12px;
+}
+
+.node + .node {
+  margin-top: 10px;
+}
+
+.node-name {
+  margin: 0 0 2px;
+  color: #606266;
+  font-size: 12px;
+}
+
+.usage {
+  display: grid;
+  grid-template-columns: 52px 1fr 40px;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 13px;
+
+  b {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.usage-label {
+  color: #909399;
+  font-size: 12px;
+
+  &.wide {
+    width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.usage-track {
+  height: 8px;
+  border-radius: 4px;
+  background: #ebeef5;
+  overflow: hidden;
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+  }
+}
+
+.store-line {
+  margin: 8px 0 0;
+  color: #606266;
+  font-size: 13px;
 }
 
 .empty {
