@@ -103,6 +103,7 @@ class DispatcherBase(object):
             logger.exception("Failed to call judge-server")
             if raise_errors:
                 raise
+            return None
 
 
 class SPJCompiler(DispatcherBase):

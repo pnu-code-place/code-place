@@ -587,7 +587,7 @@ export default {
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: var(--ps-content-text-color);
+  color: var(--ai-assistant-close-text-color);
   font-size: 13px;
   cursor: pointer;
   transition:
@@ -596,8 +596,8 @@ export default {
 }
 
 .run-panel-close:hover {
-  background-color: var(--ps-content-pre-background-color);
-  color: var(--ps-content-title-color);
+  background-color: var(--ai-assistant-close-hover-bg);
+  color: var(--ai-assistant-close-hover-text-color);
 }
 
 .run-panel-close:focus-visible {
