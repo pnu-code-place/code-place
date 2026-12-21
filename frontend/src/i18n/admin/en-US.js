@@ -278,7 +278,16 @@ export const m = {
   Allowed_IP_Ranges: "허용된 IP 범위",
   CIDR_Network: "CIDR 네트워크",
   Allow_Paste: "붙여넣기 허용",
-  AIAssistant_allow: "AI힌트 기능 허용",
+  AIAssistant_allow: "AI 조교 허용",
+  AIAssistant_Mode: "AI 조교 방식",
+  AIAssistant_Mode_Stage: "힌트형",
+  AIAssistant_Mode_Chat: "대화형",
+  AIAssistant_Chat_Limit: "문제당 사용 가능 횟수",
+  AIAssistant_Limit_Unit: "회",
+  AIAssistant_Stage_Fixed: "5회",
+  AIAssistant_Chat_Limit_Required: "문제당 질문 횟수를 입력해 주세요.",
+  AIAssistant_Mode_Stage_Desc: "학생이 버튼을 눌러 단계별 힌트를 받습니다.",
+  AIAssistant_Mode_Chat_Desc: "학생이 궁금한 점을 직접 질문합니다.",
 
   // ContestList.vue
   Contest_List_Page_Title: "대회 목록",

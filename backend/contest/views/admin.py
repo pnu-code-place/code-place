@@ -14,7 +14,7 @@ from submission.models import Submission, JudgeStatus
 from utils.api import APIView, validate_serializer
 from utils.shortcuts import rand_str
 from utils.tasks import delete_files
-from ..models import Contest, ContestAnnouncement, ACMContestRank, OIContestRank
+from ..models import Contest, ContestAnnouncement, ContestRuleType, ACMContestRank, OIContestRank
 from ..rank_cache import mark_public_rank_cache_stale
 from datetime import datetime
 from ..serializers import (
@@ -45,6 +45,8 @@ class ContestAPI(APIView):
                 ip_network(ip_range, strict=False)
             except ValueError:
                 return self.error(f"{ip_range} is not a valid cidr network")
+        if data["rule_type"] == ContestRuleType.OI:
+            data["ai_assistant_enabled"] = False
         contest = Contest.objects.create(**data)
         return self.success(ContestAdminSerializer(contest).data)
 
@@ -67,6 +69,8 @@ class ContestAPI(APIView):
                 ip_network(ip_range, strict=False)
             except ValueError:
                 return self.error(f"{ip_range} is not a valid cidr network")
+        if contest.rule_type == ContestRuleType.OI:
+            data["ai_assistant_enabled"] = False
         rank_was_enabled = not contest.real_time_rank and data.get("real_time_rank")
 
         for k, v in data.items():
