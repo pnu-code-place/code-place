@@ -465,7 +465,6 @@ export const m = {
   Realtime_Level_Warning: "주의",
   Realtime_Level_Danger: "위험",
   Realtime_Detail_Range: "최근 {timeline}분, {bucket}분 단위",
-  Realtime_Gauge_Caption: "막대의 세로선은 80%(주의), 90%(위험) 기준입니다.",
   Realtime_Seconds_Unit: "초",
   Realtime_AI_Questions: "AI 질문 수",
   Realtime_AI_Questions_Sub:

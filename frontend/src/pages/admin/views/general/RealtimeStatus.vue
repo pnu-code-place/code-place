@@ -215,99 +215,68 @@
         >{{ $t("m.Realtime_Infra_Grafana") }}</a
       >
       <p v-if="!infra.available" class="empty">{{ infraUnavailableText }}</p>
-      <template v-else>
-        <p class="infra-title">{{ $t("m.Realtime_Infra_Services") }}</p>
-        <div class="wl-grid">
-          <div
-            v-for="w in infra.workloads"
-            :key="w.name"
-            class="wl"
-            :class="w.ok ? 'ok' : 'bad'"
-          >
-            <p class="wl-name">
-              <i :class="w.ok ? 'el-icon-circle-check' : 'el-icon-warning'"></i>
-              {{ w.name }}
-            </p>
-            <p class="wl-count">{{ w.ready }} / {{ w.desired }}</p>
-            <p class="wl-note">
-              {{
-                w.restarts_1h
-                  ? $t("m.Realtime_Infra_Restarts", { count: w.restarts_1h })
-                  : ""
-              }}
-            </p>
+      <el-row v-else :gutter="24">
+        <el-col :xs="24" :md="8">
+          <p class="infra-title">{{ $t("m.Realtime_Infra_Services") }}</p>
+          <div class="svc" v-for="w in infra.workloads" :key="w.name">
+            <i
+              :class="w.ok ? 'el-icon-circle-check ok' : 'el-icon-warning bad'"
+            ></i>
+            <span class="svc-name">{{ w.name }}</span>
+            <b :class="{ bad: !w.ok }">{{ w.ready }} / {{ w.desired }}</b>
+            <span v-if="w.restarts_1h" class="svc-restart">{{
+              $t("m.Realtime_Infra_Restarts", { count: w.restarts_1h })
+            }}</span>
           </div>
-        </div>
-
-        <el-row :gutter="24">
-          <el-col :xs="24" :md="12">
-            <p class="infra-title">{{ $t("m.Realtime_Infra_Nodes") }}</p>
-            <div class="node-grid">
-              <div class="node" v-for="node in infra.nodes" :key="node.name">
-                <p class="node-name">{{ node.name }}</p>
-                <div class="usage" v-for="u in nodeUsage(node)" :key="u.label">
-                  <span class="usage-label">{{ u.label }}</span>
-                  <span class="gauge">
-                    <i
-                      :style="{
-                        width: u.percent + '%',
-                        background: levelColor(u.percent),
-                      }"
-                    ></i>
-                    <em class="mark warn"></em><em class="mark danger"></em>
-                  </span>
-                  <b
-                    ><i
-                      v-if="u.percent >= 80"
-                      class="el-icon-warning"
-                      :style="{ color: levelColor(u.percent) }"
-                    ></i>
-                    {{ u.percent }}%</b
-                  >
-                </div>
-              </div>
-            </div>
-          </el-col>
-          <el-col :xs="24" :md="12">
-            <p class="infra-title">{{ $t("m.Realtime_Infra_Storage") }}</p>
-            <div class="usage" v-for="v in infra.storage.volumes" :key="v.name">
-              <span class="usage-label wide" :title="v.name">{{ v.name }}</span>
-              <span class="gauge">
-                <i
-                  :style="{
-                    width: v.percent + '%',
-                    background: levelColor(v.percent),
-                  }"
-                ></i>
-                <em class="mark warn"></em><em class="mark danger"></em>
-              </span>
-              <b
+        </el-col>
+        <el-col :xs="24" :md="8">
+          <p class="infra-title">{{ $t("m.Realtime_Infra_Nodes") }}</p>
+          <div class="node" v-for="node in infra.nodes" :key="node.name">
+            <p class="node-name">{{ node.name }}</p>
+            <div class="usage" v-for="u in nodeUsage(node)" :key="u.label">
+              <span class="usage-label">{{ u.label }}</span>
+              <span class="usage-track"
                 ><i
-                  v-if="v.percent >= 80"
-                  class="el-icon-warning"
-                  :style="{ color: levelColor(v.percent) }"
-                ></i>
-                {{ v.percent }}%</b
-              >
+                  :style="{
+                    width: u.percent + '%',
+                    background: levelColor(u.percent),
+                  }"
+                ></i
+              ></span>
+              <b>{{ u.percent }}%</b>
             </div>
-            <p class="store-line">
-              {{ $t("m.Realtime_Infra_DB_Size") }}
-              <b>{{ bytes(infra.storage.db_bytes) }}</b>
-            </p>
-            <p class="store-line">
-              {{ $t("m.Realtime_Infra_Redis") }}
-              <b>{{ bytes(infra.storage.redis_used_bytes) }}</b>
-              /
-              {{
-                infra.storage.redis_max_bytes
-                  ? bytes(infra.storage.redis_max_bytes)
-                  : $t("m.Realtime_Infra_No_Limit")
-              }}
-            </p>
-          </el-col>
-        </el-row>
-        <p class="caption">{{ $t("m.Realtime_Gauge_Caption") }}</p>
-      </template>
+          </div>
+        </el-col>
+        <el-col :xs="24" :md="8">
+          <p class="infra-title">{{ $t("m.Realtime_Infra_Storage") }}</p>
+          <div class="usage" v-for="v in infra.storage.volumes" :key="v.name">
+            <span class="usage-label wide" :title="v.name">{{ v.name }}</span>
+            <span class="usage-track"
+              ><i
+                :style="{
+                  width: v.percent + '%',
+                  background: levelColor(v.percent),
+                }"
+              ></i
+            ></span>
+            <b>{{ v.percent }}%</b>
+          </div>
+          <p class="store-line">
+            {{ $t("m.Realtime_Infra_DB_Size") }}
+            <b>{{ bytes(infra.storage.db_bytes) }}</b>
+          </p>
+          <p class="store-line">
+            {{ $t("m.Realtime_Infra_Redis") }}
+            <b>{{ bytes(infra.storage.redis_used_bytes) }}</b>
+            /
+            {{
+              infra.storage.redis_max_bytes
+                ? bytes(infra.storage.redis_max_bytes)
+                : $t("m.Realtime_Infra_No_Limit")
+            }}
+          </p>
+        </el-col>
+      </el-row>
     </Panel>
   </div>
 </template>
@@ -1019,65 +988,38 @@ export default {
   font-weight: 600;
 }
 
-.wl-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+.svc {
+  display: flex;
+  align-items: center;
   gap: 8px;
-  margin-bottom: 20px;
-}
+  padding: 3px 0;
+  font-size: 13px;
 
-.wl {
-  padding: 8px 10px;
-  border: 1px solid;
-  border-radius: 6px;
-
-  &.ok {
-    background: #f0f9eb;
-    border-color: #e1f3d8;
-
-    i {
-      color: #67c23a;
-    }
+  .ok {
+    color: #67c23a;
   }
 
-  &.bad {
-    background: #fef0f0;
-    border-color: #fbc4c4;
+  .bad {
+    color: #f56c6c;
+  }
 
-    i,
-    .wl-count {
-      color: #f56c6c;
-    }
+  b {
+    font-variant-numeric: tabular-nums;
   }
 }
 
-.wl-name {
-  margin: 0;
+.svc-name {
+  flex: 1;
   color: #606266;
-  font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.wl-count {
-  margin: 2px 0 0;
-  color: #303133;
-  font-size: 18px;
-  font-weight: 600;
-}
-
-.wl-note {
-  margin: 0;
-  min-height: 16px;
+.svc-restart {
   color: #e6a23c;
-  font-size: 11px;
+  font-size: 12px;
 }
 
-.node-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 4px 20px;
+.node + .node {
+  margin-top: 10px;
 }
 
 .node-name {
@@ -1088,7 +1030,7 @@ export default {
 
 .usage {
   display: grid;
-  grid-template-columns: 52px 1fr 52px;
+  grid-template-columns: 52px 1fr 40px;
   align-items: center;
   gap: 8px;
   padding: 3px 0;
@@ -1112,36 +1054,16 @@ export default {
   }
 }
 
-.gauge {
-  position: relative;
-  height: 10px;
+.usage-track {
+  height: 8px;
   border-radius: 4px;
   background: #ebeef5;
+  overflow: hidden;
 
   i {
     display: block;
     height: 100%;
     border-radius: 4px;
-  }
-
-  // 80% 주의, 90% 위험 기준선
-  .mark {
-    position: absolute;
-    top: -3px;
-    bottom: -3px;
-    width: 2px;
-    background: #fff;
-    border-left: 1px solid;
-
-    &.warn {
-      left: 80%;
-      border-color: #e6a23c;
-    }
-
-    &.danger {
-      left: 90%;
-      border-color: #f56c6c;
-    }
   }
 }
 
