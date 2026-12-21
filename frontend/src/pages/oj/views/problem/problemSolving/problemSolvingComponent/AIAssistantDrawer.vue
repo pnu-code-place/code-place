@@ -517,8 +517,9 @@ export default {
     handleSend() {
       if (!this.canSend) return
       const text = this.questionInput.trim()
-      // 답변 도착 전에 다른 문제로 이동해도 질문한 문제로 기록되도록 미리 저장
-      const isContestQuestion = this.isContestMode
+      // 답변 도착 전에 다른 문제로 이동해도 질문한 문제와 방식으로 기록되도록 미리 저장
+      // 대회도 자유 질문 방식일 수 있어 대회 여부가 아니라 실제 방식으로 나눈다
+      const questionMode = this.isStageMode ? "stage" : "chat"
       const trackParams = this.trackParams()
       // 오류 뒤에 오는 done은 답변 받음으로 세지 않는다
       let failed = false
@@ -581,7 +582,7 @@ export default {
         },
         done: (payload) => {
           if (!failed) {
-            const params = { ...trackParams, mode: isContestQuestion ? "stage" : "chat" }
+            const params = { ...trackParams, mode: questionMode }
             if (payload && payload.hint_log_id) {
               params.hint_log_id = String(payload.hint_log_id)
             }
