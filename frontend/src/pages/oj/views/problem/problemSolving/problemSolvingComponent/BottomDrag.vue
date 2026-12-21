@@ -4,7 +4,11 @@
     class="editor-container"
     :class="{ 'result-only': resultOnly }"
   >
-    <div class="panel-resize-handle" @mousedown="startDrag"></div>
+    <div
+      class="panel-resize-handle"
+      :class="{ 'is-active': isDragging }"
+      @mousedown="startDrag"
+    ></div>
 
     <div class="editor-bottom">
       <header v-if="resultOnly" class="run-panel-header">
@@ -431,15 +435,34 @@ export default {
   flex-shrink: 0;
 }
 
+.panel-resize-handle::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 24px;
+  height: 2px;
+  background: rgba(160, 160, 160, 0.6);
+  border-radius: 2px;
+  transition:
+    background-color 0.15s,
+    width 0.15s;
+}
+
 .panel-resize-handle::after {
   content: "";
   position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 40px;
-  height: 3px;
-  background: #ccc;
-  border-radius: 2px;
+  left: 0;
+  right: 0;
+  top: -4px;
+  bottom: -4px;
+}
+
+.panel-resize-handle:hover::before,
+.panel-resize-handle.is-active::before {
+  width: calc(100% - 12px);
+  background: var(--point-color, #5b64ed);
 }
 
 .editor-bottom {
@@ -544,10 +567,6 @@ export default {
   padding: 16px;
   overflow-y: auto;
   flex: 1;
-}
-
-.result-only .panel-resize-handle::after {
-  background-color: var(--border-color);
 }
 
 .result-only .editor-bottom {
