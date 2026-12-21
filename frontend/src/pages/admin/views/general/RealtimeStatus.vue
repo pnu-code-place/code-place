@@ -7,160 +7,153 @@
         }}</span>
       </div>
 
-      <div class="group" v-for="group in summaryGroups" :key="group.title">
-        <p class="group-title">{{ group.title }}</p>
-        <div class="stat-row">
-          <div class="stat-card" v-for="card in group.cards" :key="card.label">
-            <p class="stat-value">{{ card.value }}</p>
-            <p class="stat-label">{{ card.label }}</p>
-            <p class="stat-note">{{ card.note }}</p>
+      <!-- 문제가 있을 때만 눈에 띄게, 없으면 한 줄로 정상만 알린다 -->
+      <div class="alerts">
+        <el-tag
+          v-for="alert in alerts"
+          :key="alert.text"
+          :type="alert.type"
+          effect="dark"
+          size="medium"
+        >
+          <i :class="alert.icon"></i> {{ alert.text }}
+        </el-tag>
+      </div>
+
+      <div class="tiles">
+        <div class="tile" v-for="tile in tiles" :key="tile.key">
+          <p class="tile-label">{{ tile.label }}</p>
+          <p class="tile-value">{{ tile.value }}</p>
+          <p class="tile-sub">{{ tile.sub }}</p>
+          <ECharts
+            v-if="tile.series"
+            class="spark"
+            :option="sparkOption(tile.series)"
+            autoresize
+          />
+          <div v-else class="spark meter-row">
+            <span class="meter"
+              ><i :style="{ width: tile.meter + '%' }"></i
+            ></span>
           </div>
         </div>
       </div>
-    </Panel>
-
-    <Panel
-      :title="
-        $t('m.Realtime_Timeline', {
-          minutes: s.minutes.timeline,
-          bucket: s.minutes.bucket,
-        })
-      "
-    >
-      <ECharts
-        :option="timelineOption"
-        autoresize
-        style="width: 100%; height: 240px"
-      />
-    </Panel>
-
-    <Panel :title="$t('m.Realtime_Results', { minutes: s.minutes.recent })">
-      <p v-if="!s.submissions.by_result.length" class="empty">
-        {{ $t("m.Realtime_Empty") }}
+      <p class="caption">
+        {{
+          $t("m.Realtime_Trend_Caption", {
+            timeline: s.minutes.timeline,
+            bucket: s.minutes.bucket,
+          })
+        }}
       </p>
-      <span
-        v-for="r in s.submissions.by_result"
-        :key="r.result"
-        class="result-chip"
-        :style="resultStyle(r.result)"
-        >{{ resultName(r.result) }} <b>{{ r.count }}</b></span
-      >
     </Panel>
 
-    <Panel :title="$t('m.Realtime_Stuck', { minutes: s.minutes.stuck })">
-      <el-table
-        :data="s.stuck_problems"
-        border
-        :empty-text="$t('m.Realtime_Empty')"
-      >
-        <el-table-column
-          :label="$t('m.Realtime_Problem')"
-          show-overflow-tooltip
-        >
-          <template slot-scope="scope">
-            <el-tag
-              v-if="scope.row.contest_id"
-              size="mini"
-              class="contest-tag"
-              >{{ $t("m.AI_Hint_Contest_Title") }}</el-tag
+    <el-row :gutter="20">
+      <el-col :xs="24" :md="14">
+        <Panel :title="$t('m.Realtime_Stuck', { minutes: s.minutes.stuck })">
+          <el-table
+            :data="s.stuck_problems"
+            :empty-text="$t('m.Realtime_Empty')"
+          >
+            <el-table-column
+              :label="$t('m.Realtime_Problem')"
+              show-overflow-tooltip
             >
-            {{ scope.row.display_id }} {{ scope.row.title }}
-          </template>
-        </el-table-column>
-        <el-table-column
-          prop="wrong"
-          :label="$t('m.Realtime_Wrong')"
-          width="90"
-        />
-        <el-table-column
-          prop="accepted"
-          :label="$t('m.Realtime_Accepted')"
-          width="90"
-        />
-        <el-table-column
-          prop="submissions"
-          :label="$t('m.Realtime_Submissions')"
-          width="90"
-        />
-        <el-table-column
-          prop="users"
-          :label="$t('m.Realtime_Users')"
-          width="90"
-        />
-        <el-table-column
-          prop="ai_questions"
-          :label="$t('m.Realtime_AI_Questions')"
-          width="100"
-        />
-      </el-table>
-    </Panel>
-
-    <Panel v-if="s.contests.length" :title="$t('m.Realtime_Contests')">
-      <el-table :data="s.contests" border>
-        <el-table-column
-          prop="title"
-          :label="$t('m.AI_Hint_Contest_Title')"
-          show-overflow-tooltip
-        />
-        <el-table-column :label="$t('m.Realtime_End_Time')" width="120">
-          <template slot-scope="scope">{{
-            clock(scope.row.end_time)
-          }}</template>
-        </el-table-column>
-        <el-table-column
-          prop="submissions"
-          :label="
-            $t('m.Realtime_Recent_Submissions', { minutes: s.minutes.recent })
-          "
-          width="140"
-        />
-        <el-table-column
-          prop="users"
-          :label="$t('m.Realtime_Users')"
-          width="90"
-        />
-      </el-table>
-    </Panel>
-
-    <Panel :title="$t('m.Realtime_Judge_Servers')">
-      <el-table
-        :data="s.judge.servers"
-        border
-        :empty-text="$t('m.Realtime_Empty')"
-      >
-        <el-table-column
-          prop="hostname"
-          :label="$t('m.JudgeServer_Table_Hostname')"
-        />
-        <el-table-column :label="$t('m.JudgeServer_Table_Status')" width="110">
-          <template slot-scope="scope">
-            <el-tag
-              :type="scope.row.status === 'normal' ? 'success' : 'danger'"
-              size="small"
+              <template slot-scope="scope">
+                <el-tag
+                  v-if="scope.row.contest_id"
+                  size="mini"
+                  class="contest-tag"
+                  >{{ $t("m.AI_Hint_Contest_Title") }}</el-tag
+                >
+                {{ scope.row.display_id }} {{ scope.row.title }}
+              </template>
+            </el-table-column>
+            <el-table-column
+              :label="$t('m.Realtime_Wrong_Of_Total')"
+              width="190"
             >
-              {{ scope.row.status === "normal" ? "Normal" : "Abnormal" }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column
-          :label="$t('m.JudgeServer_Table_CPU_Usage')"
-          width="120"
-        >
-          <template slot-scope="scope">{{ scope.row.cpu_usage }}%</template>
-        </el-table-column>
-        <el-table-column
-          :label="$t('m.JudgeServer_Table_Memory_Usage')"
-          width="130"
-        >
-          <template slot-scope="scope">{{ scope.row.memory_usage }}%</template>
-        </el-table-column>
-        <el-table-column
-          prop="task_number"
-          :label="$t('m.Realtime_Tasks')"
-          width="110"
-        />
-      </el-table>
-    </Panel>
+              <template slot-scope="scope">
+                <div class="cell-bar">
+                  <span class="cell-bar-track">
+                    <i
+                      :style="{
+                        width:
+                          pct(scope.row.wrong, scope.row.submissions) + '%',
+                      }"
+                    ></i>
+                  </span>
+                  <b>{{ scope.row.wrong }} / {{ scope.row.submissions }}</b>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column
+              prop="users"
+              :label="$t('m.Realtime_Users')"
+              width="70"
+            />
+            <el-table-column
+              prop="ai_questions"
+              :label="$t('m.Realtime_AI')"
+              width="80"
+            />
+          </el-table>
+        </Panel>
+      </el-col>
+
+      <el-col :xs="24" :md="10">
+        <Panel :title="$t('m.Realtime_Results', { minutes: s.minutes.recent })">
+          <p v-if="!resultBars.length" class="empty">
+            {{ $t("m.Realtime_Empty") }}
+          </p>
+          <div class="bar-row" v-for="r in resultBars" :key="r.result">
+            <span class="bar-name">{{ r.name }}</span>
+            <span class="bar-track">
+              <i
+                :class="{ accent: r.result === 0 }"
+                :style="{ width: r.width + '%' }"
+              ></i>
+            </span>
+            <b class="bar-value">{{ r.count }}</b>
+            <span class="bar-share">{{ r.share }}%</span>
+          </div>
+        </Panel>
+
+        <Panel v-if="s.contests.length" :title="$t('m.Realtime_Contests')">
+          <div class="contest" v-for="c in s.contests" :key="c.id">
+            <p class="contest-title">{{ c.title }}</p>
+            <p class="contest-sub">
+              {{
+                $t("m.Realtime_Contest_Row", {
+                  end: clock(c.end_time),
+                  minutes: s.minutes.recent,
+                  submissions: c.submissions,
+                  users: c.users,
+                })
+              }}
+            </p>
+          </div>
+        </Panel>
+
+        <Panel :title="$t('m.Realtime_Judge_Servers')">
+          <router-link slot="header" to="/judge-server" class="detail-link">{{
+            $t("m.Realtime_Judge_Detail")
+          }}</router-link>
+          <p class="judge-summary">
+            {{
+              $t("m.Realtime_Judge_Summary", {
+                normal: normalServers.length,
+                total: s.judge.servers.length,
+                tasks: runningTasks,
+              })
+            }}
+          </p>
+          <p class="judge-down" v-for="srv in downServers" :key="srv.hostname">
+            <i class="el-icon-warning"></i> {{ srv.hostname }}
+          </p>
+        </Panel>
+      </el-col>
+    </el-row>
   </div>
 </template>
 
@@ -169,6 +162,7 @@ import api from "../../api.js"
 import { JUDGE_STATUS } from "@/utils/constants"
 
 const REFRESH_MS = 15000
+const UNFINISHED = [6, 7]
 
 const EMPTY = {
   generated_at: "",
@@ -218,128 +212,115 @@ export default {
         time: this.clock(this.s.generated_at, true),
       })
     },
-    summaryGroups() {
+    normalServers() {
+      return this.s.judge.servers.filter((srv) => srv.status === "normal")
+    },
+    downServers() {
+      return this.s.judge.servers.filter((srv) => srv.status !== "normal")
+    },
+    runningTasks() {
+      return this.s.judge.servers.reduce((sum, srv) => sum + srv.task_number, 0)
+    },
+    alerts() {
+      const list = []
+      if (this.s.judge.waiting) {
+        list.push({
+          type: "warning",
+          icon: "el-icon-time",
+          text: this.$t("m.Realtime_Waiting", { count: this.s.judge.waiting }),
+        })
+      }
+      if (this.downServers.length) {
+        list.push({
+          type: "danger",
+          icon: "el-icon-warning",
+          text: this.$t("m.Realtime_Judge_Down", {
+            count: this.downServers.length,
+          }),
+        })
+      }
+      if (!list.length && this.s.generated_at) {
+        list.push({
+          type: "success",
+          icon: "el-icon-circle-check",
+          text: this.$t("m.Realtime_All_Normal"),
+        })
+      }
+      return list
+    },
+    tiles() {
+      const { recent } = this.s.minutes
       const sub = this.s.submissions
       const ai = this.s.ai
       const done = sub.count - sub.unfinished
       return [
         {
-          title: this.$t("m.Realtime_Recent", {
-            minutes: this.s.minutes.recent,
+          key: "online",
+          label: this.$t("m.Realtime_Online"),
+          value: this.s.online.now,
+          sub: this.$t("m.Realtime_Online_Sub", {
+            logins: this.s.accounts.logins_today,
+            signups: this.s.accounts.signups_today,
           }),
-          cards: [
-            {
-              label: this.$t("m.Realtime_Submissions"),
-              value: sub.count,
-              note: "",
-            },
-            {
-              label: this.$t("m.Realtime_Submitters"),
-              value: sub.users,
-              note: "",
-            },
-            {
-              label: this.$t("m.Realtime_Accept_Rate"),
-              value: done ? Math.round((100 * sub.accepted) / done) + "%" : "-",
-              note: done
-                ? this.$t("m.Realtime_Accept_Rate_Note", {
-                    done,
-                    accepted: sub.accepted,
-                  })
-                : "",
-            },
-            {
-              label: this.$t("m.Realtime_Waiting"),
-              value: this.s.judge.waiting,
-              note: sub.unfinished
-                ? this.$t("m.Realtime_Waiting_Note", { count: sub.unfinished })
-                : "",
-            },
-            {
-              label: this.$t("m.Realtime_AI_Questions"),
-              value: ai.questions,
-              note: ai.questions
-                ? this.$t("m.Realtime_AI_Questions_Note", {
-                    practice: ai.practice,
-                    contest: ai.contest,
-                  })
-                : "",
-            },
-            {
-              label: this.$t("m.Realtime_AI_Users"),
-              value: ai.users,
-              note: "",
-            },
-          ],
+          series: this.s.timeline.online_users,
         },
         {
-          title: this.$t("m.Realtime_Access"),
-          cards: [
-            {
-              label: this.$t("m.Realtime_Online"),
-              value: this.s.online.now,
-              note: this.$t("m.Realtime_Online_Note", {
-                minutes: this.s.online.minutes,
-              }),
-            },
-            {
-              label: this.$t("m.Realtime_Logins"),
-              value: this.s.accounts.logins_today,
-              note: "",
-            },
-            {
-              label: this.$t("m.Realtime_Signups"),
-              value: this.s.accounts.signups_today,
-              note: "",
-            },
-          ],
+          key: "submissions",
+          label: this.$t("m.Realtime_Submissions", { minutes: recent }),
+          value: sub.count,
+          sub: this.$t("m.Realtime_Submissions_Sub", { users: sub.users }),
+          series: this.s.timeline.submissions,
+        },
+        {
+          key: "accept",
+          label: this.$t("m.Realtime_Accept_Rate", { minutes: recent }),
+          value: done ? this.pct(sub.accepted, done) + "%" : "-",
+          meter: this.pct(sub.accepted, done),
+          sub: done
+            ? this.$t("m.Realtime_Accept_Rate_Sub", {
+                done,
+                accepted: sub.accepted,
+              })
+            : "",
+        },
+        {
+          key: "ai",
+          label: this.$t("m.Realtime_AI_Questions", { minutes: recent }),
+          value: ai.questions,
+          sub: this.$t("m.Realtime_AI_Questions_Sub", {
+            users: ai.users,
+            practice: ai.practice,
+            contest: ai.contest,
+          }),
+          series: this.s.timeline.ai_questions,
         },
       ]
     },
-    timelineOption() {
+    // 채점 중인 제출은 결과가 아직 없으므로 막대에서 뺀다
+    resultBars() {
+      const rows = this.s.submissions.by_result.filter(
+        (r) => !UNFINISHED.includes(r.result),
+      )
+      const total = rows.reduce((sum, r) => sum + r.count, 0)
+      const max = Math.max(...rows.map((r) => r.count), 1)
+      return rows.map((r) => ({
+        result: r.result,
+        name: (JUDGE_STATUS[r.result] || {}).name || r.result,
+        count: r.count,
+        width: this.pct(r.count, max),
+        share: this.pct(r.count, total),
+      }))
+    },
+    // 각 칸은 그 시각부터 5분. 마지막 칸이 지금까지의 5분이다
+    sparkLabels() {
       const { bucket } = this.s.minutes
       const n = this.s.timeline.submissions.length
       const end = this.s.generated_at
         ? new Date(this.s.generated_at).getTime()
         : Date.now()
-      // 각 칸의 시작 시각을 라벨로 쓴다. 마지막 칸이 지금을 포함한다
-      const labels = Array.from({ length: n }, (_, i) =>
+      return Array.from({ length: n }, (_, i) =>
         this.clock(new Date(end - (n - i) * bucket * 60000)),
       )
-      const subLabel = this.$t("m.Realtime_Submissions")
-      const aiLabel = this.$t("m.Realtime_AI_Questions")
-      const onlineLabel = this.$t("m.Realtime_Online_Series")
-      return {
-        tooltip: { trigger: "axis" },
-        legend: { data: [subLabel, aiLabel, onlineLabel] },
-        grid: { left: 40, right: 20, top: 36, bottom: 28 },
-        xAxis: { type: "category", data: labels },
-        yAxis: { type: "value", minInterval: 1 },
-        series: [
-          {
-            name: subLabel,
-            type: "bar",
-            data: this.s.timeline.submissions.map((v, i) =>
-              i === n - 1 ? { value: v, itemStyle: { opacity: 0.45 } } : v,
-            ),
-            itemStyle: { color: "#409eff" },
-          },
-          {
-            name: aiLabel,
-            type: "line",
-            smooth: true,
-            data: this.s.timeline.ai_questions,
-            itemStyle: { color: "#e6a23c" },
-          },
-          {
-            name: onlineLabel,
-            type: "line",
-            smooth: true,
-            data: this.s.timeline.online_users,
-            itemStyle: { color: "#67c23a" },
-          },
-        ],
-      }
     },
   },
   methods: {
@@ -372,6 +353,9 @@ export default {
           this.failed = true
         })
     },
+    pct(part, whole) {
+      return whole ? Math.round((100 * part) / whole) : 0
+    },
     clock(value, withSeconds = false) {
       return new Date(value).toLocaleTimeString("ko-KR", {
         hour: "2-digit",
@@ -380,14 +364,45 @@ export default {
         hour12: false,
       })
     },
-    resultName(code) {
-      return (JUDGE_STATUS[code] || {}).name || code
-    },
-    resultStyle(code) {
-      const status = JUDGE_STATUS[code] || {}
+    // 숫자 아래 작은 추이 그래프. 회색 선에 지금 칸만 강조한다
+    sparkOption(series) {
+      const last = series.length - 1
+      const minutes = this.s.minutes.bucket
       return {
-        background: status.color || "#eef1f5",
-        color: status.textColor || "#4a4a4a",
+        grid: { left: 4, right: 8, top: 8, bottom: 4 },
+        xAxis: {
+          type: "category",
+          show: false,
+          boundaryGap: false,
+          data: this.sparkLabels,
+        },
+        yAxis: { type: "value", show: false, min: 0 },
+        tooltip: {
+          trigger: "axis",
+          axisPointer: { type: "line", lineStyle: { color: "#c0c4cc" } },
+          formatter: (p) =>
+            `${this.$t("m.Realtime_Trend_Tip", {
+              time: p[0].name,
+              minutes,
+            })}: <b>${p[0].value}</b>`,
+        },
+        series: [
+          {
+            type: "line",
+            symbol: "none",
+            lineStyle: { width: 2, color: "#a8abb2" },
+            data: series.map((v, i) =>
+              i === last
+                ? {
+                    value: v,
+                    symbol: "circle",
+                    symbolSize: 8,
+                    itemStyle: { color: "#409eff" },
+                  }
+                : v,
+            ),
+          },
+        ],
       }
     },
   },
@@ -395,52 +410,6 @@ export default {
 </script>
 
 <style scoped lang="less">
-.group + .group {
-  margin-top: 16px;
-}
-
-.group-title {
-  margin: 0 0 8px;
-  color: #5c6773;
-  font-weight: 700;
-  font-size: 14px;
-}
-
-.stat-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.stat-card {
-  flex: 1 1 150px;
-  padding: 12px;
-  border: 1px solid #eeeeee;
-  border-radius: 4px;
-  text-align: center;
-}
-
-.stat-value {
-  font-size: 22px;
-  font-weight: 700;
-  color: #409eff;
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.stat-label {
-  margin: 4px 0 0;
-  color: #5c6773;
-  font-size: 13px;
-}
-
-.stat-note {
-  margin: 2px 0 0;
-  color: #999999;
-  font-size: 11px;
-  min-height: 14px;
-}
-
 .updated {
   font-size: 12px;
   color: #909399;
@@ -450,26 +419,186 @@ export default {
   }
 }
 
-.result-chip {
-  display: inline-block;
-  margin: 0 8px 8px 0;
-  padding: 4px 10px;
-  border-radius: 4px;
-  font-size: 13px;
+.alerts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 28px;
+  margin-bottom: 16px;
+}
 
-  b {
-    margin-left: 4px;
-    font-variant-numeric: tabular-nums;
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.tile {
+  padding: 14px 16px 6px;
+  border: 1px solid #ebeef5;
+  border-radius: 6px;
+}
+
+.tile-label {
+  margin: 0;
+  color: #606266;
+  font-size: 13px;
+}
+
+.tile-value {
+  margin: 4px 0 0;
+  color: #303133;
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.tile-sub {
+  margin: 2px 0 0;
+  color: #909399;
+  font-size: 12px;
+  min-height: 16px;
+}
+
+.spark {
+  width: 100%;
+  height: 52px;
+}
+
+.meter-row {
+  display: flex;
+  align-items: center;
+}
+
+.meter {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: #ecf5ff;
+  overflow: hidden;
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background: #409eff;
   }
+}
+
+.caption {
+  margin: 10px 0 0;
+  color: #909399;
+  font-size: 12px;
 }
 
 .contest-tag {
   margin-right: 4px;
 }
 
+.cell-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  b {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}
+
+.cell-bar-track {
+  flex: 1;
+  min-width: 40px;
+  height: 8px;
+  border-radius: 4px;
+  background: #ecf5ff;
+  overflow: hidden;
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background: #409eff;
+  }
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: 150px 1fr 36px 40px;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 13px;
+}
+
+.bar-name {
+  color: #606266;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bar-track {
+  height: 10px;
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: 0 4px 4px 0;
+    background: #c0c4cc;
+
+    &.accent {
+      background: #409eff;
+    }
+  }
+}
+
+.bar-value {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.bar-share {
+  text-align: right;
+  color: #909399;
+  font-variant-numeric: tabular-nums;
+}
+
+.contest + .contest {
+  margin-top: 10px;
+}
+
+.contest-title {
+  margin: 0;
+  color: #303133;
+  font-weight: 600;
+}
+
+.contest-sub {
+  margin: 2px 0 0;
+  color: #909399;
+  font-size: 12px;
+}
+
+.judge-summary {
+  margin: 0;
+  color: #606266;
+}
+
+.judge-down {
+  margin: 6px 0 0;
+  color: #f56c6c;
+}
+
+.detail-link {
+  font-size: 12px;
+}
+
 .empty {
   margin: 0;
-  color: #999999;
+  color: #909399;
   font-size: 12px;
 }
 </style>
