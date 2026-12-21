@@ -4,6 +4,7 @@ from .chat_hint import MAX_QUESTION_LENGTH
 
 class AIHintMessage:
     LOGIN_REQUIRED = "로그인이 필요합니다."
+    INVALID_REQUEST = "요청 형식이 올바르지 않습니다."
     PROBLEM_ID_REQUIRED = "문제 번호가 필요합니다."
     PROBLEM_NOT_FOUND = "문제를 찾을 수 없습니다."
     CONTEST_NOT_FOUND = "대회를 찾을 수 없습니다."

@@ -420,7 +420,16 @@ class ProblemLLMHintAPI(APIView):
 
     def post(self, request):
         # 자유 질문, 일반 문제와 대화형 대회 문제에서 사용
-        scope = "contest" if (request.data or {}).get("contest_id") else "practice"
+        data = request.data
+        # 본문이 객체가 아니거나 글자여야 할 값이 글자가 아니면 형식 오류로 안내
+        if (
+            not isinstance(data, dict)
+            or any(not isinstance(data.get(key) or "", str) for key in ("question", "code", "language"))
+            or any(not isinstance(data.get(key) or "", (str, int)) for key in ("problem_id", "contest_id"))
+        ):
+            return self._error_response(AIHintMessage.INVALID_REQUEST, err="invalid-request", metric_status="bad_request")
+
+        scope = "contest" if data.get("contest_id") else "practice"
         if not request.user.is_authenticated:
             return self._error_response(
                 AIHintMessage.LOGIN_REQUIRED,

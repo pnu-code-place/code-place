@@ -1313,6 +1313,32 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
         return self.client.post(self.url, data=json.dumps(body), content_type="application/json")
 
     @mock.patch("problem.ai_assistant.client.requests.post")
+    def test_post_question_rejects_malformed_body(self, mocked_post):
+        bodies = (
+            ["아무거나"],
+            "문자열",
+            {"problem_id": self.problem._id, "question": 123},
+            {"problem_id": self.problem._id, "question": "질문", "code": ["코드"]},
+            {"problem_id": [self.problem._id], "question": "질문"},
+            {"problem_id": self.problem._id, "question": "질문", "contest_id": {"id": 1}},
+        )
+        for body in bodies:
+            with self.subTest(body=body):
+                resp = self.client.post(self.url, data=json.dumps(body), content_type="application/json")
+                text = self._streaming_body(resp)
+                self.assertIn("event: app-error", text)
+                self.assertIn("요청 형식이 올바르지 않습니다.", text)
+        mocked_post.assert_not_called()
+        self.assertEqual(ProblemAIHintLog.objects.count(), 0)
+
+    def test_post_malformed_body_without_login_does_not_crash(self):
+        self.client.logout()
+
+        resp = self.client.post(self.url, data=json.dumps(["아무거나"]), content_type="application/json")
+
+        self.assertIn("요청 형식이 올바르지 않습니다.", self._streaming_body(resp))
+
+    @mock.patch("problem.ai_assistant.client.requests.post")
     def test_post_question_streams_answer(self, mocked_post):
         mocked_post.return_value = self._mock_streaming_response([
             'data: {"choices":[{"delta":{"content":"범위를 "}}]}',
