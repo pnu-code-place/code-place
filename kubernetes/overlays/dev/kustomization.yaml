@@ -27,7 +27,7 @@ patches:
 images:
   - name: backend
     newName: harbor.code-place-dev.kr/code-place-dev/backend
-    newTag: dd46fc9cbf5b4200b23877ebad68ab74b9e36bb2-dev
+    newTag: 0b07a94d27cf0c1fe7f9dc4281f174c5bd73701b-dev
   - name: frontend
     newName: harbor.code-place-dev.kr/code-place-dev/frontend
     newTag: dd46fc9cbf5b4200b23877ebad68ab74b9e36bb2-dev
