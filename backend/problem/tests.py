@@ -1975,7 +1975,8 @@ class AIHintHistoryAPITest(ProblemCreateTestBase):
         data = self.client.get(f"{self.url}?problem_id={problem._id}&contest_id={contest.id}").data["data"]
 
         self.assertEqual(data["mode"], AIHintMode.STAGE)
-        self.assertEqual(data["used"], 1)
+        # 방금 만든 답변 없는 기록은 생성 중인 요청으로 보고 셈
+        self.assertEqual(data["used"], 2)
         self.assertEqual(data["limit"], HINT_LIMIT_PER_PROBLEM)
 
     def test_get_history_chat_contest_returns_chat_logs_and_limit(self):
@@ -1995,6 +1996,25 @@ class AIHintHistoryAPITest(ProblemCreateTestBase):
         self.assertEqual(data["mode"], AIHintMode.CHAT)
         self.assertEqual(data["used"], 1)
         self.assertEqual(data["limit"], 7)
+
+    def test_get_history_used_matches_limit_check_for_empty_logs(self):
+        """답변 없는 기록은 횟수 제한 검사와 같은 기준으로 셈: 5분 이내면 세고, 넘으면 세지 않음"""
+        self.client.force_login(self.user)
+        contest, problem = self._make_contest(
+            "C-404", ai_assistant_mode=AIHintMode.CHAT, ai_assistant_chat_limit=3,
+        )
+        for content in ("답변", "", ""):
+            ProblemAIHintLog.objects.create(
+                user=self.user, problem=problem, hint_content=content, mode=AIHintMode.CHAT, student_question="질문",
+            )
+        stale = ProblemAIHintLog.objects.filter(problem=problem, hint_content="").first()
+        ProblemAIHintLog.objects.filter(pk=stale.pk).update(
+            created_at=timezone.now() - timedelta(seconds=ProblemAIHintLog.PENDING_SECONDS + 1))
+
+        data = self.client.get(f"{self.url}?problem_id={problem._id}&contest_id={contest.id}").data["data"]
+
+        self.assertEqual(data["used"], 2)
+        self.assertEqual(data["used"], ProblemAIHintLog.used_count(self.user.id, problem.id, AIHintMode.CHAT))
 
     def test_get_history_practice_problem_has_no_limit(self):
         self.client.force_login(self.user)

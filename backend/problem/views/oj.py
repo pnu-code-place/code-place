@@ -612,11 +612,11 @@ class AIHintHistoryAPI(APIView):
 
         logs = ProblemAIHintLog.objects.filter(user=request.user, problem=problem, mode=mode).order_by("created_at")
 
-        # used 는 답변을 받은 횟수, limit 은 문제당 최대 횟수(제한 없으면 null)
+        # used 는 횟수 제한 검사와 같은 기준으로 센 사용 횟수, limit 은 문제당 최대 횟수(제한 없으면 null)
         return self.success({
             "logs": AIHintLogSerializer(logs, many=True).data,
             "mode": mode,
-            "used": logs.exclude(hint_content="").count(),
+            "used": ProblemAIHintLog.used_count(request.user.id, problem.id, mode),
             "limit": limit,
         })
 

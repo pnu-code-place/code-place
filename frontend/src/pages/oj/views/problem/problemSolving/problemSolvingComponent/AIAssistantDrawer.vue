@@ -444,7 +444,9 @@ export default {
           const logs = (data.logs || []).filter(
             (log) => log.hint_content && log.hint_content.trim() !== "",
           )
-          this.problemHintsUsed = logs.length
+          // 서버가 횟수 제한에 쓰는 값과 같은 값으로 표시
+          this.problemHintsUsed =
+            typeof data.used === "number" ? data.used : logs.length
           this.serverLimit = data.limit || null
 
           // 이번에 주고받은 대화가 없을 때만 기록으로 채움
