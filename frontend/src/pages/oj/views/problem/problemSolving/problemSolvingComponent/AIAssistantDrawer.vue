@@ -236,6 +236,8 @@ export default {
       problemHintsUsed: 0,
       // 기록 조회 응답의 문제당 최대 횟수
       serverLimit: null,
+      // 기록 조회 응답의 AI 조교 방식, 페이지를 연 뒤 바뀐 설정도 반영
+      serverMode: null,
       isComposing: false,
       // 위로 스크롤해 읽는 중이면 자동 스크롤 중지
       stickToBottom: true,
@@ -256,11 +258,11 @@ export default {
 
     // 대화형 대회, 일반 문제처럼 질문을 입력
     isContestChatMode() {
-      return (
-        this.isContestMode &&
-        !!this.contest &&
-        this.contest.ai_assistant_mode === "chat"
-      )
+      if (!this.isContestMode) return false
+      // 서버가 방금 알려준 방식을 우선, 아직 못 받았으면 처음 받은 대회 정보 사용
+      const mode =
+        this.serverMode || (this.contest && this.contest.ai_assistant_mode)
+      return mode === "chat"
     },
 
     // 힌트형 대회, 버튼으로 단계 힌트 요청
@@ -351,6 +353,7 @@ export default {
       this.messages = []
       this.problemHintsUsed = 0
       this.serverLimit = null
+      this.serverMode = null
       if (this.visible) {
         this.fetchHintHistory()
       }
@@ -448,6 +451,7 @@ export default {
           this.problemHintsUsed =
             typeof data.used === "number" ? data.used : logs.length
           this.serverLimit = data.limit || null
+          this.serverMode = data.mode || null
 
           // 이번에 주고받은 대화가 없을 때만 기록으로 채움
           const hasLiveMessages = this.messages.some(
