@@ -3,7 +3,7 @@ from django.db import models
 from django.utils.timezone import now
 from utils.models import JSONField
 
-from utils.constants import ContestStatus, ContestType
+from utils.constants import AIHintMode, CONTEST_CHAT_LIMIT_DEFAULT, ContestStatus, ContestType
 from account.models import User
 from utils.models import RichTextField
 
@@ -27,6 +27,10 @@ class Contest(models.Model):
     allowed_ip_ranges = JSONField(default=list)
     #AI assistant
     ai_assistant_enabled = models.BooleanField(default=False)
+    # enum of AIHintMode, stage: 힌트형(5회 고정), chat: 대화형
+    ai_assistant_mode = models.TextField(default=AIHintMode.STAGE)
+    # 대화형일 때 문제당 최대 질문 횟수
+    ai_assistant_chat_limit = models.PositiveIntegerField(default=CONTEST_CHAT_LIMIT_DEFAULT)
 
     @property
     def status(self):
@@ -45,6 +49,11 @@ class Contest(models.Model):
         if self.password:
             return ContestType.PASSWORD_PROTECTED_CONTEST
         return ContestType.PUBLIC_CONTEST
+
+    @property
+    def ai_assistant_available(self):
+        # OI 대회는 AI 조교 벌점 규칙이 없어 사용 불가
+        return self.ai_assistant_enabled and self.rule_type == ContestRuleType.ACM
 
     # 是否有权查看problem 的一些统计信息 诸如submission_number, accepted_number 等
     def problem_details_permission(self, user):
@@ -71,7 +80,8 @@ class ACMContestRank(AbstractContestRank):
     accepted_number = models.IntegerField(default=0)
     # total_time is only for ACM contest, total_time =  ac time + none-ac times * 20 * 60
     total_time = models.IntegerField(default=0)
-    # {"23": {"is_ac": True, "ac_time": 8999, "error_number": 2, "is_first_ac": True}}
+    # AI 조교를 쓴 문제는 ai_hint_number * 5 * 60 도 더함
+    # {"23": {"is_ac": True, "ac_time": 8999, "error_number": 2, "is_first_ac": True, "ai_hint_number": 1}}
     # key is problem id
     submission_info = JSONField(default=dict)
 
