@@ -1,14 +1,12 @@
+from datetime import timedelta
+
 from django.db import models
+from django.utils import timezone
 from utils.models import JSONField
 from account.models import ProblemPermission, User
 from contest.models import Contest
 from utils.models import RichTextField
-from utils.constants import Choices, LANGUAGE_NAMES
-
-
-class AIHintMode(Choices):
-    STAGE = "stage"
-    CHAT = "chat"
+from utils.constants import AIHintMode, Choices, LANGUAGE_NAMES  # noqa
 
 
 class ProblemAIHintLog(models.Model):
@@ -16,12 +14,28 @@ class ProblemAIHintLog(models.Model):
     problem = models.ForeignKey("Problem", on_delete=models.CASCADE)
     hint_content = models.TextField()
     created_at = models.DateTimeField(auto_now_add=True)
-    # stage: 대회 5단계 힌트 
-    # chat: 일반 문제 자유 질문
+    # stage: 5단계 힌트(힌트형 대회)
+    # chat: 자유 질문(일반 문제, 대화형 대회)
     mode = models.TextField(default=AIHintMode.STAGE)
     student_question = models.TextField(null=True)
     student_code = models.TextField(null=True)
     student_language = models.TextField(null=True)
+
+    # 답변 생성 중인 빈 기록으로 보는 시간, 이보다 오래된 빈 기록은 실패로 보고 세지 않음
+    PENDING_SECONDS = 300
+
+    @classmethod
+    def answered(cls, user_id, problem_id):
+        """답변을 실제로 받은 기록, 실패한 요청은 내용이 비어 있어 제외"""
+        return cls.objects.filter(user_id=user_id, problem_id=problem_id).exclude(hint_content="")
+
+    @classmethod
+    def used_count(cls, user_id, problem_id, mode):
+        """횟수 제한에 쓰는 사용 횟수, 받은 답변과 지금 생성 중인 요청의 합"""
+        pending_since = timezone.now() - timedelta(seconds=cls.PENDING_SECONDS)
+        return cls.objects.filter(user_id=user_id, problem_id=problem_id, mode=mode).filter(
+            ~models.Q(hint_content="") | models.Q(created_at__gte=pending_since)
+        ).count()
 
     class Meta:
         db_table = "problem_ai_hint_log"
