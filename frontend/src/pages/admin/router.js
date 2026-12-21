@@ -20,6 +20,7 @@ import {
   AdminCatalog,
   PopupManagement,
   AIHintStats,
+  RealtimeStatus,
 } from "./views"
 Vue.use(VueRouter)
 
@@ -61,6 +62,11 @@ export default new VueRouter({
           path: "/conf",
           name: "conf",
           component: Conf,
+        },
+        {
+          path: "/realtime-status",
+          name: "realtime-status",
+          component: RealtimeStatus,
         },
         {
           path: "/ai-hint-stats",

@@ -8,6 +8,7 @@ import PruneTestCase from "./general/PruneTestCase.vue"
 import HomeBannerManagement from "./general/HomeBannerManagement.vue"
 import PopupManagement from "./general/PopupManagement.vue"
 import AIHintStats from "./general/AIHintStats.vue"
+import RealtimeStatus from "./general/RealtimeStatus.vue"
 import Problem from "./problem/Problem.vue"
 import ProblemList from "./problem/ProblemList.vue"
 import ContestSubmission from "./contest/ContestSubmission.vue"
@@ -36,4 +37,5 @@ export {
   ProblemImportOrExport,
   PopupManagement,
   AIHintStats,
+  RealtimeStatus,
 }
