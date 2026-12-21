@@ -15,11 +15,11 @@ from conf.models import JudgeServer
 from contest.rank_cache import mark_public_rank_cache_stale
 from contest.models import ContestRuleType, ACMContestRank, OIContestRank, ContestStatus
 from options.options import SysOptions
-from problem.models import Problem, ProblemRuleType
+from problem.models import Problem, ProblemAIHintLog, ProblemRuleType
 from problem.utils import parse_problem_template
 from submission.models import JudgeStatus, Submission
 from utils.cache import cache
-from utils.constants import CacheKey, ProblemScore, ProblemField, Tier
+from utils.constants import AI_HINT_PENALTY_SEC, CacheKey, ProblemScore, ProblemField, Tier
 from utils.observability_tracing import get_tracer
 
 logger = logging.getLogger(__name__)
@@ -445,6 +445,7 @@ class JudgeDispatcher(DispatcherBase):
                 info["is_ac"] = True
                 info["ac_time"] = (self.submission.create_time - self.contest.start_time).total_seconds()
                 rank.total_time += info["ac_time"] + info["error_number"] * 20 * 60
+                self._add_ai_hint_penalty(rank, info)
 
                 if problem.accepted_number == 1:
                     info["is_first_ac"] = True
@@ -460,6 +461,7 @@ class JudgeDispatcher(DispatcherBase):
                 info["is_ac"] = True
                 info["ac_time"] = (self.submission.create_time - self.contest.start_time).total_seconds()
                 rank.total_time += info["ac_time"]
+                self._add_ai_hint_penalty(rank, info)
 
                 if problem.accepted_number == 1:
                     info["is_first_ac"] = True
@@ -468,6 +470,14 @@ class JudgeDispatcher(DispatcherBase):
                 info["error_number"] = 1
         rank.submission_info[str(self.submission.problem_id)] = info
         rank.save()
+
+    def _add_ai_hint_penalty(self, rank, info):
+        # 정답 제출 전까지 이 문제에서 답변을 받은 AI 조교 횟수만큼 벌점, 실패한 요청은 세지 않음
+        ai_hint_number = ProblemAIHintLog.answered(self.submission.user_id, self.problem.id).filter(
+            created_at__lte=self.submission.create_time,
+        ).count()
+        info["ai_hint_number"] = ai_hint_number
+        rank.total_time += ai_hint_number * AI_HINT_PENALTY_SEC
 
     def _update_oi_contest_rank(self, rank):
         problem_id = str(self.submission.problem_id)
