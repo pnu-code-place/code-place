@@ -299,6 +299,8 @@ export const m = {
   Home: "홈",
   Notice: "공지사항",
   NavProblems: "문제",
+  Problem_All: "전체 문제",
+  Problem_Set: "문제집",
   Contests: "대회",
   NavStatus: "채점 현황",
   Rank: "랭킹",
