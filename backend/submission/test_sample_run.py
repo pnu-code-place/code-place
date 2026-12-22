@@ -187,7 +187,7 @@ class SampleRunnerTest(SimpleTestCase):
     def setUp(self):
         self.problem = SimpleNamespace(
             samples=[{"input": "1 2\n", "output": "3\n"}, {"input": "2 3\n", "output": "5\n"}],
-            time_limit=1000, memory_limit=128, template={}, spj=False,
+            time_limit=1000, memory_limit=128, template={}, spj=False, spj_code=None,
             io_mode={"io_mode": "Standard IO"}, test_case_id="PRIVATE_DO_NOT_USE",
         )
         self.options = SimpleNamespace(languages=[
@@ -274,6 +274,21 @@ class SampleRunnerTest(SimpleTestCase):
         self.assertNotIn("test_case_id", payload)
         self.assertEqual(payload["spj_src"], "checker source")
         self.assertEqual(payload["spj_version"], "checker-version")
+
+    def test_spj_follows_checker_code_like_real_judge(self):
+        # 실제 채점은 스페셜 저지 플래그가 아니라 코드 유무로 판단하므로 예제 실행도 같아야 한다.
+        self.problem.spj = False
+        self.problem.spj_language = "C"
+        self.problem.spj_version = "checker-version"
+        self.problem.spj_code = "checker source"
+        self.options.spj_languages = [{"name": "C", "spj": {"config": {"exe_name": "spj"}, "compile": {"src_name": "spj.c"}}}]
+        _, request = self.run_with_response(self.response)
+        self.assertEqual(request.call_args.kwargs["data"]["spj_src"], "checker source")
+
+        self.problem.spj = True
+        self.problem.spj_code = None
+        _, request = self.run_with_response(self.response)
+        self.assertNotIn("spj_src", request.call_args.kwargs["data"])
 
     def test_no_samples_does_not_call_judge(self):
         self.problem.samples = []

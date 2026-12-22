@@ -147,7 +147,8 @@ class SampleRunner(DispatcherBase):
             "output": True,
             "io_mode": self.problem.io_mode,
         }
-        if self.problem.spj:
+
+        if self.problem.spj_code:
             spj_language = next((item for item in SysOptions.spj_languages if item["name"] == self.problem.spj_language), None)
             if spj_language is None:
                 raise SampleRunError("스페셜 저지 실행 설정을 찾을 수 없습니다.")
