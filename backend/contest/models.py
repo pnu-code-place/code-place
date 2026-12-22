@@ -31,6 +31,8 @@ class Contest(models.Model):
     ai_assistant_mode = models.TextField(default=AIHintMode.STAGE)
     # 대화형일 때 문제당 최대 질문 횟수
     ai_assistant_chat_limit = models.PositiveIntegerField(default=CONTEST_CHAT_LIMIT_DEFAULT)
+    # 예제 실행
+    sample_run_enabled = models.BooleanField(default=False)
 
     @property
     def status(self):
