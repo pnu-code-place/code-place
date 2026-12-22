@@ -458,7 +458,10 @@ export const m = {
   // RealtimeStatus.vue
   Status_Group: "현황",
   Realtime_Status: "실시간 현황",
-  Realtime_Updated_At: "{time} 기준 (15초 주기 갱신)",
+  Realtime_Updated_At: "{time} 기준 (1분간 15초 주기 갱신)",
+  Realtime_Stopped:
+    "{time} 기준. 자동 갱신 시간(1분)이 지나 갱신을 중지했습니다.",
+  Realtime_Resume: "갱신 재개",
   Realtime_Paused: "탭이 비활성 상태여서 갱신을 일시 중지했습니다.",
   Realtime_Failed:
     "갱신에 실패했습니다. 마지막으로 수신한 데이터를 표시합니다.",

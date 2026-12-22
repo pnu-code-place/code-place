@@ -5,6 +5,15 @@
         <span class="updated" :class="{ warn: failed || paused }">{{
           statusText
         }}</span>
+        <el-button
+          v-if="stopped && !paused"
+          class="resume"
+          size="mini"
+          type="primary"
+          plain
+          @click="start"
+          >{{ $t("m.Realtime_Resume") }}</el-button
+        >
       </div>
 
       <!-- 문제가 있을 때만 눈에 띄게, 없으면 한 줄로 정상만 알린다 -->
@@ -287,6 +296,8 @@ import api from "../../api.js"
 import { JUDGE_STATUS } from "@/utils/constants"
 
 const REFRESH_MS = 15000
+// 띄워 두기만 한 화면이 계속 요청하지 않도록 자동 갱신은 1분 뒤 멈춘다
+const AUTO_REFRESH_MS = 60000
 const UNFINISHED = [6, 7]
 // 채점 소요 시간 기준(초). shortcut: 임의로 정한 값이다. 운영 분포를 본 뒤 조정한다
 const JUDGE_WARNING_SECONDS = 5
@@ -345,6 +356,7 @@ export default {
       requestSeq: 0,
       failed: false,
       paused: false,
+      stopped: false,
       selected: null,
     }
   },
@@ -361,9 +373,10 @@ export default {
       if (this.paused) return this.$t("m.Realtime_Paused")
       if (this.failed) return this.$t("m.Realtime_Failed")
       if (!this.s.generated_at) return ""
-      return this.$t("m.Realtime_Updated_At", {
-        time: this.clock(this.s.generated_at, true),
-      })
+      return this.$t(
+        this.stopped ? "m.Realtime_Stopped" : "m.Realtime_Updated_At",
+        { time: this.clock(this.s.generated_at, true) },
+      )
     },
     infra() {
       return { ...EMPTY_INFRA, ...this.s.infra }
@@ -578,15 +591,21 @@ export default {
   methods: {
     start() {
       clearInterval(this.timer)
+      this.stopped = false
       this.fetch()
-      this.timer = setInterval(this.fetch, REFRESH_MS)
+      let left = AUTO_REFRESH_MS / REFRESH_MS
+      this.timer = setInterval(() => {
+        if (--left > 0) return this.fetch()
+        clearInterval(this.timer)
+        this.stopped = true
+      }, REFRESH_MS)
     },
-    // 다른 탭을 보고 있을 때는 묻지 않는다. 띄워 두기만 한 탭이 계속 요청하지 않게 한다
+    // 다른 탭을 보고 있을 때는 묻지 않는다. 자동 갱신이 이미 멈췄으면 돌아와도 다시 시작하지 않는다
     onVisibility() {
       this.paused = document.hidden
       if (document.hidden) {
         clearInterval(this.timer)
-      } else {
+      } else if (!this.stopped) {
         this.start()
       }
     },
@@ -767,6 +786,10 @@ export default {
   &.warn {
     color: #e6a23c;
   }
+}
+
+.resume {
+  margin-left: 8px;
 }
 
 .alerts {
