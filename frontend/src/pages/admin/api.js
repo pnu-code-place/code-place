@@ -312,6 +312,20 @@ export default {
       params,
     })
   },
+  getProblemSetList() {
+    return ajax("admin/problem_set", "get")
+  },
+  createProblemSet(data) {
+    return ajax("admin/problem_set", "post", { data })
+  },
+  editProblemSet(data) {
+    return ajax("admin/problem_set", "put", { data })
+  },
+  deleteProblemSet(id) {
+    return ajax("admin/problem_set", "delete", {
+      params: { id },
+    })
+  },
   getActiveBOJProblemCount() {
     return ajax("admin/problem/boj/hide", "get")
   },

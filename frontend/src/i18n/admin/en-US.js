@@ -28,6 +28,7 @@ export const m = {
   Problem: "문제",
   Problem_List: "문제 목록",
   Create_Problem: "문제 생성",
+  Create_ProblemSet: "문제집 생성",
   Export_Import_Problem: "문제 내보내기/가져오기",
   Contest: "대회",
   Contest_List: "대회 목록",

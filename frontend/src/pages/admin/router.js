@@ -12,6 +12,7 @@ import {
   Login,
   Problem,
   ProblemList,
+  ProblemSetManagement,
   User,
   PruneTestCase,
   HomeBannerManagement,
@@ -102,6 +103,11 @@ export default new VueRouter({
           path: "/problem/create",
           name: "create-problem",
           component: Problem,
+        },
+        {
+          path: "/problem-set",
+          name: "problem-set-management",
+          component: ProblemSetManagement,
         },
         {
           path: "/problem/edit/:problemId",
