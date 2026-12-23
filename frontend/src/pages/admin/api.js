@@ -313,6 +313,11 @@ export default {
   getProblemSetList() {
     return ajax("admin/problem_set", "get")
   },
+  getProblemSet(id) {
+    return ajax("admin/problem_set", "get", {
+      params: { id },
+    })
+  },
   createProblemSet(data) {
     return ajax("admin/problem_set", "post", { data })
   },

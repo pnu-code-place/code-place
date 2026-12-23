@@ -20,7 +20,7 @@
         <el-form-item label="번호로 문제 추가">
           <el-input
             v-model="numberInput"
-            placeholder="예: 8000-8028, 1115"
+            placeholder="예: 1-10, 15"
             @keyup.enter.native="addByNumbers"
           >
             <el-button slot="append" @click="addByNumbers">추가</el-button>
@@ -87,38 +87,8 @@
         <el-button type="primary" :loading="saving" @click="save">
           {{ form.id ? "수정 저장" : "문제집 생성" }}
         </el-button>
-        <el-button v-if="form.id" @click="reset">취소</el-button>
+        <el-button v-if="form.id" @click="goList">취소</el-button>
       </div>
-    </Panel>
-
-    <Panel title="문제집 목록">
-      <el-table
-        v-loading="loading"
-        :data="problemSets"
-        empty-text="등록된 문제집이 없습니다."
-      >
-        <el-table-column label="제목" prop="title"></el-table-column>
-        <el-table-column label="문제 수" width="100">
-          <template slot-scope="{ row }">
-            {{ row.problem_ids.length }}
-          </template>
-        </el-table-column>
-        <el-table-column label="공개" width="100">
-          <template slot-scope="{ row }">
-            <el-tag :type="row.visible ? 'success' : 'info'" size="small">
-              {{ row.visible ? "공개" : "비공개" }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="관리" width="170">
-          <template slot-scope="{ row }">
-            <el-button size="mini" @click="edit(row)">수정</el-button>
-            <el-button size="mini" type="danger" @click="destroy(row)">
-              삭제
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
     </Panel>
   </div>
 </template>
@@ -144,8 +114,6 @@ export default {
       numberInput: "",
       searched: "",
       problems: [],
-      problemSets: [],
-      loading: true,
       saving: false,
     }
   },
@@ -163,9 +131,14 @@ export default {
       return this.problems.filter((problem) => !selected.has(problem._id))
     },
   },
+  watch: {
+    $route() {
+      this.init()
+    },
+  },
   mounted() {
     this.loadProblems()
-    this.loadProblemSets()
+    this.init()
   },
   methods: {
     async loadProblems() {
@@ -183,13 +156,16 @@ export default {
       } while (problems.length < total)
       this.problems = problems.sort((a, b) => a._id - b._id)
     },
-    async loadProblemSets() {
-      try {
-        const res = await api.getProblemSetList()
-        this.problemSets = res.data.data
-      } finally {
-        this.loading = false
-      }
+    // 생성 화면이면 빈 입력칸, 수정 화면이면 기존 문제집을 불러온다
+    async init() {
+      this.form = emptyForm()
+      this.numberInput = ""
+      const id = this.$route.params.problemSetId
+      if (!id) return
+      const res = await api.getProblemSet(id)
+      if (this.$route.params.problemSetId !== id) return
+      const { title, description, visible, problem_ids } = res.data.data
+      this.form = { id: Number(id), title, description, visible, problem_ids }
     },
     addIds(ids) {
       this.form.problem_ids = [...new Set([...this.form.problem_ids, ...ids])]
@@ -230,20 +206,8 @@ export default {
     remove(index) {
       this.form.problem_ids.splice(index, 1)
     },
-    reset() {
-      this.form = emptyForm()
-      this.numberInput = ""
-    },
-    edit(problemSet) {
-      const { id, title, description, visible, problem_ids } = problemSet
-      this.form = {
-        id,
-        title,
-        description,
-        visible,
-        problem_ids: [...problem_ids],
-      }
-      window.scrollTo(0, 0)
+    goList() {
+      this.$router.push({ name: "problem-set-list" })
     },
     async save() {
       if (!this.form.title.trim()) {
@@ -255,29 +219,10 @@ export default {
       try {
         if (id) await api.editProblemSet({ id, ...data })
         else await api.createProblemSet(data)
-        this.reset()
-        await this.loadProblemSets()
+        this.goList()
       } finally {
         this.saving = false
       }
-    },
-    async destroy(problemSet) {
-      try {
-        await this.$confirm(
-          `"${problemSet.title}" 문제집을 삭제할까요? 문제는 삭제되지 않습니다.`,
-          "문제집 삭제",
-          {
-            type: "warning",
-            confirmButtonText: "삭제",
-            cancelButtonText: "취소",
-          },
-        )
-      } catch (e) {
-        return
-      }
-      await api.deleteProblemSet(problemSet.id)
-      if (this.form.id === problemSet.id) this.reset()
-      await this.loadProblemSets()
     },
   },
 }
