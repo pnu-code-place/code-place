@@ -6,7 +6,7 @@
       아직 등록된 문제집이 없습니다.
     </p>
 
-    <div v-else class="card-grid">
+    <div v-else class="card-list">
       <router-link
         v-for="set in problemSets"
         :key="set.id"
@@ -96,11 +96,10 @@ main {
   border-radius: 12px;
 }
 
-.card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(~"min(100%, 420px)", 1fr));
-  gap: 20px;
-  align-items: start;
+.card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .set-card {
