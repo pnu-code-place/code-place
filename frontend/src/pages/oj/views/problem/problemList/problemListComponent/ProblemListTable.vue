@@ -347,6 +347,8 @@ thead {
 
   .th-second {
     width: 45%;
+    text-align: left;
+    padding-left: 70px;
   }
 
   .th-third {
