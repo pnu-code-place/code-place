@@ -124,7 +124,7 @@ class ProblemSetAdminAPI(APIView):
         found = {p._id: p for p in Problem.objects.filter(_id__in=display_ids, contest_id__isnull=True)}
         missing = [display_id for display_id in display_ids if display_id not in found]
         if missing:
-            return None, f"Problem does not exist: {', '.join(missing)}"
+            return None, f"Problem does not exist: {', '.join(map(str, missing))}"
         return [found[display_id] for display_id in display_ids], None
 
     @staticmethod

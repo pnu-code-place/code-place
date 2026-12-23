@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('problem', '0005_problemaihintlog_mode_student_fields'),
+        ('problem', '0007_problem_contest_order'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

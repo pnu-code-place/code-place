@@ -258,7 +258,7 @@ class RealtimeStatusAPITest(APITestCase):
         self.create_school_fixtures(college_id=1, college_name="Test", department_id=1, department_name="Test")
         self.admin = self.create_super_admin()
         self.student = self.create_user(email="s@test.com", username="student", password="test1234!", login=False)
-        self.problem = ProblemCreateTestBase.create_problem_with_custom_field(self.admin, _id="RT-1")
+        self.problem = ProblemCreateTestBase.create_problem_with_custom_field(self.admin)
         self.url = self.reverse("realtime_status_api")
         cache.delete(CACHE_KEY)
         now_minute = online.minute_of()
@@ -300,7 +300,7 @@ class RealtimeStatusAPITest(APITestCase):
         self.assertEqual(data["ai"], {"questions": 1, "users": 1, "practice": 1, "contest": 0})
         stuck = data["stuck_problems"][0]
         self.assertEqual((stuck["display_id"], stuck["submissions"], stuck["wrong"], stuck["ai_questions"]),
-                         ("RT-1", 3, 2, 1))
+                         (self.problem._id, 3, 2, 1))
 
     def test_result_is_cached(self):
         first = self.client.get(self.url).data["data"]

@@ -181,9 +181,7 @@ export default {
         problems.push(...results)
         total = count
       } while (problems.length < total)
-      this.problems = problems.sort((a, b) =>
-        a._id.localeCompare(b._id, undefined, { numeric: true }),
-      )
+      this.problems = problems.sort((a, b) => a._id - b._id)
     },
     async loadProblemSets() {
       try {
@@ -204,18 +202,11 @@ export default {
         .map((token) => token.trim())
         .filter(Boolean)
         .forEach((token) => {
-          if (this.problemMap.has(token)) {
-            ids.push(token)
-            return
-          }
-          const range = token.match(/^(\d+)\s*[-~]\s*(\d+)$/)
+          const range = token.match(/^(\d+)(?:\s*[-~]\s*(\d+))?$/)
+          const from = range && Number(range[1])
+          const to = range && Number(range[2] || range[1])
           const found = range
-            ? this.problems.filter(
-                ({ _id }) =>
-                  /^\d+$/.test(_id) &&
-                  Number(_id) >= Number(range[1]) &&
-                  Number(_id) <= Number(range[2]),
-              )
+            ? this.problems.filter(({ _id }) => _id >= from && _id <= to)
             : []
           if (found.length) ids.push(...found.map((problem) => problem._id))
           else missing.push(token)

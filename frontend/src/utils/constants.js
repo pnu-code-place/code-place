@@ -396,11 +396,12 @@ export function getAwardImageSrc(rank) {
   return AwardImageSrc[rank]
 }
 
-export function buildProblemCodeKey(problemID, contestID = null) {
-  if (contestID) {
-    return `${STORAGE_KEY.PROBLEM_CODE}_${contestID}_${problemID}`
-  }
-  return `${STORAGE_KEY.PROBLEM_CODE}_NaN_${problemID}`
+export function buildProblemCodeKey(problemPk) {
+  return `${STORAGE_KEY.PROBLEM_CODE}_id_${problemPk}`
+}
+
+export function buildLegacyProblemCodeKey(legacyId, contestID = null) {
+  return `${STORAGE_KEY.PROBLEM_CODE}_${contestID || "NaN"}_${legacyId}`
 }
 
 export const PRIVACY_POLICY_URL =

@@ -30,3 +30,10 @@ def parse_problem_template(template_str):
 @lru_cache(maxsize=100)
 def build_problem_template(prepend, template, append):
     return TEMPLATE_BASE.format(prepend, template, append)
+
+
+def to_display_id(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
