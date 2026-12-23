@@ -10,7 +10,7 @@ axios.defaults.xsrfHeaderName = "X-CSRFToken"
 axios.defaults.xsrfCookieName = "csrftoken"
 configureAxiosRequestId(axios)
 
-function translateApiMessage(message) {
+export function translateApiMessage(message) {
   if (typeof message !== "string") {
     return message
   }
@@ -269,7 +269,7 @@ export default {
     return { close: () => eventSource.close() }
   },
   // 일반 문제 자유 질문
-  chatAIHint({ problemID, question, code, language }, handlers) {
+  chatAIHint({ problemID, contestID, question, code, language }, handlers) {
     const controller = new AbortController()
     let finished = false
     const dispatch = (event, data) => {
@@ -286,6 +286,7 @@ export default {
       },
       body: JSON.stringify({
         problem_id: problemID,
+        contest_id: contestID || undefined,
         question,
         code,
         language,
@@ -410,6 +411,12 @@ export default {
   submitCode(data) {
     return ajax("submission", "post", {
       data,
+    })
+  },
+  runSamples(data) {
+    return ajax("sample_run", "post", {
+      data,
+      silentError: true,
     })
   },
   getSubmissionList(offset, limit, params) {

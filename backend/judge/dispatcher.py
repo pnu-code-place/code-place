@@ -12,6 +12,7 @@ from django.db.models import F
 
 from account.models import User, UserScore, UserSolved
 from conf.models import JudgeServer
+from contest.ai_hint_penalty import count_ai_hints
 from contest.rank_cache import mark_public_rank_cache_stale
 from contest.models import ContestRuleType, ACMContestRank, OIContestRank, ContestStatus
 from options.options import SysOptions
@@ -19,7 +20,7 @@ from problem.models import Problem, ProblemRuleType
 from problem.utils import parse_problem_template
 from submission.models import JudgeStatus, Submission
 from utils.cache import cache
-from utils.constants import CacheKey, ProblemScore, ProblemField, Tier
+from utils.constants import AI_HINT_PENALTY_SEC, CacheKey, ProblemScore, ProblemField, Tier
 from utils.observability_tracing import get_tracer
 
 logger = logging.getLogger(__name__)
@@ -43,6 +44,9 @@ class ChooseJudgeServer:
     def __init__(self):
         self.server = None
 
+    def has_capacity(self, server):
+        return server.task_number <= server.cpu_core * 2
+
     def __enter__(self) -> [JudgeServer, None]:
         with tracer.start_as_current_span("judge_server.select") as span:
             with transaction.atomic():
@@ -50,7 +54,7 @@ class ChooseJudgeServer:
                 servers = [s for s in servers if s.status == "normal"]
                 span.set_attribute("codeplace.judge_server.candidates", len(servers))
                 for server in servers:
-                    if server.task_number <= server.cpu_core * 2:
+                    if self.has_capacity(server):
                         server.task_number = F("task_number") + 1
                         server.save(update_fields=["task_number"])
                         self.server = server
@@ -85,8 +89,8 @@ class DispatcherBase(object):
             return f"{scheme}://{server.ip}:{port}/{endpoint.lstrip('/')}"
         return urljoin(server.service_url, endpoint)
 
-    def _request(self, url, data=None):
-        kwargs = {"headers": {"X-Judge-Server-Token": self.token}, "timeout": (5, 300)}
+    def _request(self, url, data=None, timeout=300, raise_errors=False):
+        kwargs = {"headers": {"X-Judge-Server-Token": self.token}, "timeout": (5, timeout)}
         if data:
             kwargs["json"] = data
         try:
@@ -97,6 +101,9 @@ class DispatcherBase(object):
                 return resp.json()
         except Exception:
             logger.exception("Failed to call judge-server")
+            if raise_errors:
+                raise
+            return None
 
 
 class SPJCompiler(DispatcherBase):
@@ -445,6 +452,7 @@ class JudgeDispatcher(DispatcherBase):
                 info["is_ac"] = True
                 info["ac_time"] = (self.submission.create_time - self.contest.start_time).total_seconds()
                 rank.total_time += info["ac_time"] + info["error_number"] * 20 * 60
+                self._add_ai_hint_penalty(rank, info)
 
                 if problem.accepted_number == 1:
                     info["is_first_ac"] = True
@@ -460,6 +468,7 @@ class JudgeDispatcher(DispatcherBase):
                 info["is_ac"] = True
                 info["ac_time"] = (self.submission.create_time - self.contest.start_time).total_seconds()
                 rank.total_time += info["ac_time"]
+                self._add_ai_hint_penalty(rank, info)
 
                 if problem.accepted_number == 1:
                     info["is_first_ac"] = True
@@ -468,6 +477,13 @@ class JudgeDispatcher(DispatcherBase):
                 info["error_number"] = 1
         rank.submission_info[str(self.submission.problem_id)] = info
         rank.save()
+
+    def _add_ai_hint_penalty(self, rank, info):
+        # 정답 제출 전까지 이 문제에서 답변을 받은 AI 조교 횟수만큼 벌점, 실패한 요청은 세지 않음
+        # 이 순간 답변이 나오는 중인 요청은 답변이 끝날 때 sync_ai_hint_penalty 가 채움
+        ai_hint_number = count_ai_hints(self.submission.user_id, self.problem.id, self.submission.create_time)
+        info["ai_hint_number"] = ai_hint_number
+        rank.total_time += ai_hint_number * AI_HINT_PENALTY_SEC
 
     def _update_oi_contest_rank(self, rank):
         problem_id = str(self.submission.problem_id)

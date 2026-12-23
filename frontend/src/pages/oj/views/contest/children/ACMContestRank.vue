@@ -97,7 +97,7 @@
             >
               <CustomTooltip
                 v-if="rank[problem.id] && rank[problem.id].status === 'ac'"
-                :content="`${rank[problem.id].attempt_count}회 시도`"
+                :content="acTooltip(rank[problem.id])"
                 placement="top"
               >
                 <div class="problem-status ac">
@@ -221,6 +221,12 @@ export default {
           if (!silent) this.loadingRank = false
         })
     },
+    // 정답 칸 도움말, AI 조교를 썼으면 사용 횟수도 표시
+    acTooltip(cell) {
+      const attempts = `${cell.attempt_count}회 시도`
+      if (!cell.ai_hint_number) return attempts
+      return `${attempts} · AI 조교 ${cell.ai_hint_number}회`
+    },
     addRankData(dataRank, problems) {
       problems.forEach((problem) => {
         dataRank.forEach((rank, idx) => {
@@ -236,6 +242,8 @@ export default {
         Object.keys(info).forEach((problemID) => {
           if (!dataRank[i][problemID]) return
           dataRank[i][problemID].error_number = info[problemID].error_number || 0
+          dataRank[i][problemID].ai_hint_number =
+            info[problemID].ai_hint_number || 0
           if (info[problemID].is_ac) {
             dataRank[i][problemID].ac_time = moment(this.contest.start_time)
               .add(info[problemID].ac_time, "seconds")

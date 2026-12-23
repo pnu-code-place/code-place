@@ -236,6 +236,7 @@
             @change-language="changeLanguage"
             @open-ai="toggleAIAssistant"
             :aiVisible="aiAssistantVisible"
+            @create-run="runCode"
             :problem="problem"
             :language.sync="language"
             :statusVisible="statusVisible"
@@ -243,6 +244,7 @@
             :result="result"
             :submissionId="submissionId"
             :isSubmitting="submitting"
+            :isRunning="runStatus === 'running'"
           />
           <div class="code-editor-area">
             <CodeEditor
@@ -257,6 +259,13 @@
             />
             <StickyLnCol :cursorPos="cursorPos" />
           </div>
+          <BottomDrag
+            ref="bottomDrag"
+            result-only
+            :problemID="problemID"
+            :runStatus="runStatus"
+            :runResult="runResult"
+          />
         </div>
       </pane>
       <pane
@@ -291,7 +300,7 @@ import {
   buildProblemCodeKey,
   buildLegacyProblemCodeKey,
 } from "@/utils/constants"
-import api from "@oj/api"
+import api, { translateApiMessage } from "@oj/api"
 import { Pane, Splitpanes } from "splitpanes"
 import "splitpanes/dist/splitpanes.css"
 import { DIFFICULTY_MAP, FIELD_MAP } from "../../../../../utils/constants"
@@ -302,6 +311,7 @@ import CodeEditor from "./problemSolvingComponent/CodeEditor.vue"
 import SubmissionList from "./problemSolvingComponent/SubmissionList.vue"
 import ProblemCommunity from "./problemSolvingComponent/ProblemCommunity.vue"
 import AIAssistantDrawer from "./problemSolvingComponent/AIAssistantDrawer.vue"
+import BottomDrag from "./problemSolvingComponent/BottomDrag.vue"
 import ContestProblemNavigator from "./problemSolvingComponent/ContestProblemNavigator.vue"
 
 // 패널 기본 비율(%): 문제 36 / 코드 36 / AI 28
@@ -328,6 +338,7 @@ export default {
     Splitpanes,
     Pane,
     AIAssistantDrawer,
+    BottomDrag,
   },
   mixins: [FormMixin],
   data() {
@@ -351,6 +362,8 @@ export default {
       lastAiPaneSize: DEFAULT_AI_PANE_SIZE,
       problemPaneCollapsed: false,
       submitting: false,
+      runStatus: "idle",
+      runResult: {},
       code: "",
       language: "C++",
       codePerLanguage: {},
@@ -457,6 +470,7 @@ export default {
     window.removeEventListener("resize", this.handlePaneWindowResize)
     window.removeEventListener("keydown", this.handleSettingsKeydown)
     document.removeEventListener("click", this.handleSettingsOutsideClick)
+    this.resetSampleRun()
     this.removeBeforeUnload()
   },
   methods: {
@@ -489,6 +503,7 @@ export default {
     resetProblemState() {
       this.codeInputTracked = false
       this.clearSubmissionRefresh()
+      this.resetSampleRun()
       this.statusVisible = false
       this.captchaRequired = false
       this.graphVisible = false
@@ -1164,6 +1179,46 @@ export default {
       }
       this.refreshStatus = setTimeout(checkStatus, 2000)
     },
+    resetSampleRun() {
+      this._runRequestId = (this._runRequestId || 0) + 1
+      this.runStatus = "idle"
+      this.runResult = {}
+    },
+    async runCode() {
+      if (this.runStatus === "running") return
+      if (this.code.trim() === "") {
+        this.$error(this.$i18n.t("m.Code_can_not_be_empty"))
+        return
+      }
+      this.$refs.bottomDrag.show("result")
+      this.runStatus = "running"
+      this.runResult = {}
+      const requestId = (this._runRequestId || 0) + 1
+      this._runRequestId = requestId
+      const data = {
+        problem_id: this.problem.id,
+        language: this.language,
+        code: this.code,
+      }
+      if (this.contestID) data.contest_id = this.contestID
+      try {
+        const response = await api.runSamples(data)
+        if (requestId !== this._runRequestId) return
+        this.runResult = response.data.data
+        this.runStatus = "done"
+      } catch (error) {
+        if (requestId !== this._runRequestId) return
+        const response = error.response || error
+        const message = response.data && response.data.data
+        this.runResult = {
+          message:
+            typeof message === "string"
+              ? translateApiMessage(message)
+              : "예제 실행 결과를 가져오지 못했습니다. 다시 실행해주세요.",
+        }
+        this.runStatus = "error"
+      }
+    },
     // 문제 화면을 열 때마다 첫 사용자 입력 1번만 보낸다
     onUserCodeInput() {
       if (this.codeInputTracked || this.isContestProblem) {
@@ -1311,6 +1366,7 @@ export default {
   },
   beforeRouteLeave(to, from, next) {
     this.clearSubmissionRefresh()
+    this.resetSampleRun()
     this.removeBeforeUnload()
     this.$store.commit(types.CHANGE_CONTEST_ITEM_VISIBLE, { menu: true })
     if (!this.problemError.visible) {

@@ -21,9 +21,6 @@
       <el-menu-item index="/judge-server">{{
         $t("m.Judge_Server")
       }}</el-menu-item>
-      <el-menu-item index="/ai-hint-stats">{{
-        $t("m.AI_Hint_Stats")
-      }}</el-menu-item>
       <el-menu-item index="/prune-test-case">{{
         $t("m.Prune_Test_Case")
       }}</el-menu-item>
@@ -32,6 +29,18 @@
       }}</el-menu-item>
       <el-menu-item index="/popup-management">{{
         $t("m.Popup_Management")
+      }}</el-menu-item>
+    </el-submenu>
+    <el-submenu v-if="isSuperAdmin" index="status">
+      <template slot="title"
+        ><i class="el-icon-fa-line-chart"></i
+        >{{ $t("m.Status_Group") }}</template
+      >
+      <el-menu-item index="/realtime-status">{{
+        $t("m.Realtime_Status")
+      }}</el-menu-item>
+      <el-menu-item index="/ai-hint-stats">{{
+        $t("m.AI_Hint_Stats")
       }}</el-menu-item>
     </el-submenu>
     <el-submenu index="problem" v-if="hasProblemPermission">
