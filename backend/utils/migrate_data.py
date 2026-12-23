@@ -35,21 +35,6 @@ def get_input_result():
         return resp == "yes"
 
 
-def set_problem_display_id_prefix():
-    while True:
-        print("Please input a prefix which will be used in all the imported problem's displayID")
-        print(
-            "For example, if your input is 'old'(no quote), the problems' display id will be old1, old2, old3..\ninput:",
-            end="")
-        resp = input()
-        if resp.strip():
-            return resp.strip()
-        else:
-            print("Empty prefix detected, sure to do that? (yes/no)")
-            if get_input_result():
-                return ""
-
-
 def get_stripped_output_md5(test_case_id, output_name):
     output_path = os.path.join(settings.TEST_CASE_DIR, test_case_id, output_name)
     with open(output_path, 'r') as f:
@@ -133,15 +118,11 @@ def import_tags():
 def import_problems():
     i = 0
     print("\nFind %d problems in old data" % len(problems))
-    prefix = set_problem_display_id_prefix()
-    print("import problems using prefix: %s? (yes/no)" % prefix)
+    print("import problems? (yes/no)")
     if get_input_result():
         default_creator = User.objects.first()
         for data in problems:
-            data["_id"] = prefix + str(data.pop("id"))
-            if Problem.objects.filter(_id=data["_id"]).exists():
-                print("%s has the same display_id with the db problem" % data["title"])
-                continue
+            data.pop("id")
             try:
                 creator_id = \
                     User.objects.filter(username=users[data["created_by"]]["username"]).values_list("id", flat=True)[0]

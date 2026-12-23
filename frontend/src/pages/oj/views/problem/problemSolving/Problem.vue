@@ -298,6 +298,7 @@ import {
   JUDGE_STATUS,
   CONTEST_STATUS,
   buildProblemCodeKey,
+  buildLegacyProblemCodeKey,
 } from "@/utils/constants"
 import api, { translateApiMessage } from "@oj/api"
 import { Pane, Splitpanes } from "splitpanes"
@@ -807,19 +808,29 @@ export default {
         this.refreshStatus = null
       }
     },
-    saveCurrentCode(problemID = this.problemID, contestID = this.contestID) {
-      if (!problemID) {
+    saveCurrentCode() {
+      if (!this.problem.id) {
         return
       }
-      storage.set(buildProblemCodeKey(problemID, contestID), {
+      storage.set(buildProblemCodeKey(this.problem.id), {
         code: this.code,
         language: this.language,
       })
     },
-    restoreCurrentCode() {
-      const problemCode = storage.get(
-        buildProblemCodeKey(this.problemID, this.contestID),
-      )
+    restoreCurrentCode(problem) {
+      const key = buildProblemCodeKey(problem.id)
+      let problemCode = storage.get(key)
+      if (!problemCode && problem.legacy_id) {
+        const legacyKey = buildLegacyProblemCodeKey(
+          problem.legacy_id,
+          this.contestID,
+        )
+        problemCode = storage.get(legacyKey)
+        if (problemCode) {
+          storage.set(key, problemCode)
+          storage.remove(legacyKey)
+        }
+      }
       if (!problemCode) {
         return false
       }
@@ -875,7 +886,6 @@ export default {
         this.problemLoading = true
       }
 
-      const hasStoredCode = restoreCode && this.restoreCurrentCode()
       this.loadContestProblemNavigation(forceLoadNavigation).catch(() => {})
       const requestSeq = ++this.problemRequestSeq
 
@@ -909,7 +919,7 @@ export default {
           problem.languages = problem.languages.sort()
           this.problem = problem
 
-          if (restoreCode && !hasStoredCode) {
+          if (restoreCode && !this.restoreCurrentCode(problem)) {
             this.applyProblemTemplate()
           }
         },
@@ -940,7 +950,7 @@ export default {
     unLoadEvent: function (event) {
       if (this.isLeaveSite || this.problemError.visible) return
 
-      this.saveCurrentCode(this.problemID || this.problem._id, this.contestID)
+      this.saveCurrentCode()
 
       event.preventDefault()
       event.returnValue = ""
@@ -1360,14 +1370,14 @@ export default {
     this.removeBeforeUnload()
     this.$store.commit(types.CHANGE_CONTEST_ITEM_VISIBLE, { menu: true })
     if (!this.problemError.visible) {
-      this.saveCurrentCode(from.params.problemID, from.params.contestID)
+      this.saveCurrentCode()
     }
     next()
   },
   watch: {
     $route(to, from) {
       if (!this.problemError.visible && from && from.params && from.params.problemID) {
-        this.saveCurrentCode(from.params.problemID, from.params.contestID)
+        this.saveCurrentCode()
       }
       this.init({
         resetState: true,

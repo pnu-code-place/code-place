@@ -17,7 +17,7 @@
         </div>
         <button
           v-else
-          v-for="(problem, index) in problems"
+          v-for="problem in problems"
           :key="`contest-problem-nav-${problem._id}`"
           type="button"
           class="navigator-problem-button"
@@ -29,11 +29,11 @@
           :aria-label="getProblemTitle(problem)"
           @blur="hideTooltip"
           @click="navigate(problem, $event)"
-          @focus="showTooltip(problem, index, $event)"
-          @mouseenter="showTooltip(problem, index, $event)"
+          @focus="showTooltip(problem, $event)"
+          @mouseenter="showTooltip(problem, $event)"
           @mouseleave="hideTooltip"
         >
-          <span class="problem-number">{{ index + 1 }}</span>
+          <span class="problem-number">{{ problem.contest_label }}</span>
         </button>
       </div>
     </div>
@@ -43,7 +43,9 @@
       :class="getProblemStatusClass(hoveredProblem)"
       :style="tooltipStyle"
     >
-      <span class="tooltip-title">{{ hoveredProblem.title }}</span>
+      <span class="tooltip-title"
+        >{{ hoveredProblem.contest_label }}. {{ hoveredProblem.title }}</span
+      >
       <span class="tooltip-status">
         {{ getProblemStatusText(hoveredProblem) }}
       </span>
@@ -75,17 +77,11 @@ export default {
   data() {
     return {
       hoveredProblem: null,
-      hoveredIndex: -1,
       tooltipTop: 0,
       skeletonCount: 8,
     }
   },
   computed: {
-    currentIndex() {
-      return this.problems.findIndex(
-        (problem) => String(problem._id) === String(this.problemID),
-      )
-    },
     tooltipStyle() {
       return {
         top: `${this.tooltipTop}px`,
@@ -138,18 +134,19 @@ export default {
       return "미제출"
     },
     getProblemTitle(problem) {
+      const title = `${problem.contest_label}. ${problem.title}`
       const state = this.getProblemState(problem)
       if (!state) {
-        return problem.title
+        return title
       }
       const statusText = {
         Accepted: "정답",
         Partially_Accepted: "부분 정답",
         Failed: "오답",
       }[state]
-      return `${problem.title} - ${statusText}`
+      return `${title} - ${statusText}`
     },
-    showTooltip(problem, index, event) {
+    showTooltip(problem, event) {
       if (!problem || !event || !event.currentTarget) {
         return
       }
@@ -157,12 +154,10 @@ export default {
       const targetRect = target.getBoundingClientRect()
       const rootRect = this.$el.getBoundingClientRect()
       this.hoveredProblem = problem
-      this.hoveredIndex = index
       this.tooltipTop = targetRect.top - rootRect.top + targetRect.height / 2
     },
     hideTooltip() {
       this.hoveredProblem = null
-      this.hoveredIndex = -1
     },
     navigate(problem, event) {
       if (!problem || this.loading) {
