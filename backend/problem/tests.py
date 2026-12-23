@@ -23,7 +23,7 @@ from utils.api.tests import APITestCase
 from unittest import mock
 
 from .models import ProblemTag, ProblemIOMode, get_default_week_info
-from .models import AIHintMode, Problem, ProblemRuleType, ProblemAIHintLog
+from .models import AIHintMode, Problem, ProblemRuleType, ProblemAIHintLog, ProblemSet
 from .tasks import update_weekly_stats, update_bonus_problem
 from contest.models import ACMContestRank, Contest, ContestRuleType
 from contest.tests import DEFAULT_CONTEST_DATA
@@ -40,7 +40,7 @@ from .views.admin import TestCaseAPI
 from .views.oj import AI_HINT_BUCKET, ProblemLLMHintAPI
 from utils.throttling import TokenBucket
 from .utils import parse_problem_template
-from account.models import ProblemPermission, User, UserScore
+from account.models import ProblemPermission, User, UserProfile, UserScore
 
 DEFAULT_PROBLEM_DATA = {
     "_id": "A-110",
@@ -2790,3 +2790,73 @@ class EmptyDataResponseTest(APITestCase):
         resp = self.client.get(self.reverse("recommend_problem_api"))
         self.assertEqual(resp.status_code, 401)
         self.assertFailed(resp, "Please login first")
+
+
+class ProblemSetAPITest(ProblemCreateTestBase):
+    def setUp(self):
+        self.create_school_fixtures("1", "college", "1", "department")
+        self.admin = self.create_super_admin()
+        self.first = self.create_problem_with_custom_field(self.admin, _id="1000", title="first")
+        self.second = self.create_problem_with_custom_field(self.admin, _id="1001", title="second")
+        self.hidden = self.create_problem_with_custom_field(self.admin, _id="1002", title="hidden", visible=False)
+        self.admin_url = self.reverse("problem_set_admin_api")
+        self.url = self.reverse("problem_set_api")
+
+    def create_set(self, **kwargs):
+        data = {"title": "set", "description": "desc", "visible": True, "problem_ids": ["1001", "1002", "1000"]}
+        data.update(kwargs)
+        return self.client.post(self.admin_url, data=data, format="json")
+
+    def test_create_keeps_order(self):
+        response = self.create_set()
+        self.assertSuccess(response)
+        self.assertEqual(response.data["data"]["problem_ids"], ["1001", "1002", "1000"])
+
+    def test_create_rejects_unknown_and_duplicate_problem(self):
+        self.assertFailed(self.create_set(problem_ids=["1000", "9999"]), "Problem does not exist: 9999")
+        self.assertFailed(self.create_set(problem_ids=["1000", "1000"]), "Duplicate problem ids")
+        self.assertEqual(ProblemSet.objects.count(), 0)
+
+    def test_edit_and_delete(self):
+        set_id = self.create_set().data["data"]["id"]
+        response = self.client.put(self.admin_url, format="json",
+                                   data={"id": set_id, "title": "new", "problem_ids": ["1000"]})
+        self.assertSuccess(response)
+        self.assertEqual(response.data["data"]["title"], "new")
+        self.assertEqual(response.data["data"]["problem_ids"], ["1000"])
+        self.assertSuccess(self.client.delete(f"{self.admin_url}?id={set_id}"))
+        self.assertEqual(ProblemSet.objects.count(), 0)
+        self.assertTrue(Problem.objects.filter(_id="1000").exists())
+
+    def test_admin_api_requires_super_admin(self):
+        self.client.logout()
+        self.assertFailed(self.create_set())
+        self.create_admin()
+        self.assertFailed(self.create_set())
+        self.assertEqual(ProblemSet.objects.count(), 0)
+
+    def test_public_list_and_detail_exclude_hidden_problem(self):
+        set_id = self.create_set().data["data"]["id"]
+        self.client.logout()
+
+        listed = self.client.get(self.url).data["data"]
+        self.assertEqual([(s["title"], s["problem_count"], s["solved_count"]) for s in listed], [("set", 2, 0)])
+
+        detail = self.client.get(f"{self.url}?id={set_id}").data["data"]
+        self.assertEqual([p["_id"] for p in detail["problems"]], ["1001", "1000"])
+        self.assertNotIn("description", detail["problems"][0])
+
+    def test_hidden_set_is_not_public(self):
+        set_id = self.create_set(visible=False).data["data"]["id"]
+        self.assertEqual(self.client.get(self.url).data["data"], [])
+        self.assertFailed(self.client.get(f"{self.url}?id={set_id}"))
+        self.assertFailed(self.client.get(f"{self.url}?id=abc"))
+
+    def test_solved_count_of_logged_in_user(self):
+        set_id = self.create_set().data["data"]["id"]
+        solved = {"problems": {str(self.first.id): {"status": JudgeStatus.ACCEPTED, "_id": "1000"}}}
+        UserProfile.objects.filter(user=self.admin).update(acm_problems_status=solved)
+
+        self.assertEqual(self.client.get(self.url).data["data"][0]["solved_count"], 1)
+        problems = self.client.get(f"{self.url}?id={set_id}").data["data"]["problems"]
+        self.assertEqual([p["my_status"] for p in problems], [None, JudgeStatus.ACCEPTED])
