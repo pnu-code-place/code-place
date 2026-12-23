@@ -5,24 +5,22 @@
       문제집 목록
     </router-link>
 
-    <template v-if="problemSet">
-      <section class="set-card">
+    <template v-if="loading || problemSet">
+      <section v-if="problemSet" class="set-card">
         <header class="card-header">
           <div>
             <h2>{{ problemSet.title }}</h2>
             <p>{{ problemSet.description }}</p>
           </div>
-          <span v-if="!loading" class="problem-count">
-            {{ problems.length }}문제
-          </span>
+          <span class="problem-count">{{ problems.length }}문제</span>
         </header>
-        <ProblemSetProgress :problems="problems" />
+        <ProblemSetProgress :solved="solvedCount" :total="problems.length" />
       </section>
 
       <ProblemListTable
         :problemList="sortedProblems"
         :loading="loading"
-        :skeletonCount="problemSet.problemIds.length"
+        :skeletonCount="10"
         :showSolvedStatus="isAuthenticated"
         :sort="sort"
         @sort-change="sort = $event"
@@ -30,15 +28,17 @@
       />
     </template>
 
-    <p v-else class="set-card not-found">문제집을 찾을 수 없습니다.</p>
+    <p v-else-if="!loading" class="set-card not-found">
+      문제집을 찾을 수 없습니다.
+    </p>
   </main>
 </template>
 
 <script>
 import { mapGetters } from "vuex"
+import api from "@oj/api"
 import ProblemListTable from "../problemList/problemListComponent/ProblemListTable.vue"
 import ProblemSetProgress from "./ProblemSetProgress.vue"
-import { PROBLEM_SETS, fetchProblemMap, pickProblems } from "./problemSets"
 
 const DIFFICULTY_ORDER = { VeryLow: 1, Low: 2, Mid: 3, High: 4, VeryHigh: 5 }
 
@@ -57,22 +57,18 @@ export default {
   components: { ProblemListTable, ProblemSetProgress },
   data() {
     return {
-      problemMap: {},
+      problemSet: null,
       loading: true,
       sort: "",
     }
   },
   computed: {
     ...mapGetters(["isAuthenticated"]),
-    problemSet() {
-      return PROBLEM_SETS.find(
-        (set) => String(set.id) === String(this.$route.params.setID),
-      )
-    },
     problems() {
-      return this.problemSet
-        ? pickProblems(this.problemSet, this.problemMap)
-        : []
+      return this.problemSet ? this.problemSet.problems : []
+    },
+    solvedCount() {
+      return this.problems.filter((problem) => problem.my_status === 0).length
     },
     // 정렬하지 않으면 문제집에 지정한 순서를 그대로 쓴다
     sortedProblems() {
@@ -84,6 +80,10 @@ export default {
     },
   },
   watch: {
+    "$route.params.setID"() {
+      this.loading = true
+      this.load()
+    },
     isAuthenticated() {
       this.load()
     },
@@ -94,7 +94,10 @@ export default {
   methods: {
     async load() {
       try {
-        this.problemMap = await fetchProblemMap()
+        const res = await api.getProblemSet(this.$route.params.setID)
+        this.problemSet = res.data.data
+      } catch (e) {
+        this.problemSet = null
       } finally {
         this.loading = false
       }

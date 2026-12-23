@@ -5,14 +5,12 @@
       role="progressbar"
       aria-label="진행도"
       aria-valuemin="0"
-      :aria-valuemax="problems.length"
-      :aria-valuenow="solvedCount"
+      :aria-valuemax="total"
+      :aria-valuenow="solved"
     >
       <div class="progress-fill" :style="{ width: percent + '%' }"></div>
     </div>
-    <span class="progress-text">
-      {{ solvedCount }} / {{ problems.length }}
-    </span>
+    <span class="progress-text"> {{ solved }} / {{ total }} </span>
   </div>
 </template>
 
@@ -20,18 +18,19 @@
 export default {
   name: "ProblemSetProgress",
   props: {
-    problems: {
-      type: Array,
-      required: true,
+    solved: {
+      type: Number,
+      default: 0,
+    },
+    total: {
+      type: Number,
+      default: 0,
     },
   },
   computed: {
-    solvedCount() {
-      return this.problems.filter((problem) => problem.my_status === 0).length
-    },
     percent() {
-      if (!this.problems.length) return 0
-      return (this.solvedCount / this.problems.length) * 100
+      if (!this.total) return 0
+      return (this.solved / this.total) * 100
     },
   },
 }

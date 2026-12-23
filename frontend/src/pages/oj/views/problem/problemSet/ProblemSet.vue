@@ -2,7 +2,7 @@
   <main>
     <h1 class="main-title">{{ $t("m.Problem_Set") }}</h1>
 
-    <p v-if="problemSets.length === 0" class="empty-state">
+    <p v-if="!loading && problemSets.length === 0" class="empty-state">
       아직 등록된 문제집이 없습니다.
     </p>
 
@@ -18,11 +18,12 @@
             <h2>{{ set.title }}</h2>
             <p>{{ set.description }}</p>
           </div>
-          <span v-if="!loading" class="problem-count">
-            {{ set.problems.length }}문제
-          </span>
+          <span class="problem-count">{{ set.problem_count }}문제</span>
         </header>
-        <ProblemSetProgress :problems="set.problems" />
+        <ProblemSetProgress
+          :solved="set.solved_count"
+          :total="set.problem_count"
+        />
       </router-link>
     </div>
   </main>
@@ -30,26 +31,20 @@
 
 <script>
 import { mapGetters } from "vuex"
+import api from "@oj/api"
 import ProblemSetProgress from "./ProblemSetProgress.vue"
-import { PROBLEM_SETS, fetchProblemMap, pickProblems } from "./problemSets"
 
 export default {
   name: "ProblemSet",
   components: { ProblemSetProgress },
   data() {
     return {
-      problemMap: {},
+      problemSets: [],
       loading: true,
     }
   },
   computed: {
     ...mapGetters(["isAuthenticated"]),
-    problemSets() {
-      return PROBLEM_SETS.map((set) => ({
-        ...set,
-        problems: pickProblems(set, this.problemMap),
-      }))
-    },
   },
   watch: {
     isAuthenticated() {
@@ -61,9 +56,9 @@ export default {
   },
   methods: {
     async load() {
-      if (!PROBLEM_SETS.length) return
       try {
-        this.problemMap = await fetchProblemMap()
+        const res = await api.getProblemSetList()
+        this.problemSets = res.data.data
       } finally {
         this.loading = false
       }

@@ -126,7 +126,7 @@
 <script>
 import api from "../../api"
 
-const PAGE_SIZE = 250 // 문제 목록 API의 최대 limit
+const PAGE_SIZE = 250
 
 const emptyForm = () => ({
   id: null,
@@ -196,7 +196,6 @@ export default {
     addIds(ids) {
       this.form.problem_ids = [...new Set([...this.form.problem_ids, ...ids])]
     },
-    // "8000-8028, 1115" 형식. 번호 범위에서 없는 번호는 건너뛴다
     addByNumbers() {
       const ids = []
       const missing = []
