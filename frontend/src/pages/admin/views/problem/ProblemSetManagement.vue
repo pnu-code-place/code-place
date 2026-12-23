@@ -13,7 +13,7 @@
             maxlength="1000"
           ></el-input>
         </el-form-item>
-        <el-form-item label="학생에게 공개">
+        <el-form-item label="공개 여부">
           <el-switch v-model="form.visible"></el-switch>
         </el-form-item>
 
@@ -46,10 +46,15 @@
 
       <p class="selected-count">담은 문제 {{ form.problem_ids.length }}개</p>
       <el-table
+        ref="table"
+        row-key="_id"
         :data="selectedProblems"
         empty-text="담은 문제가 없습니다."
         max-height="400"
       >
+        <el-table-column width="55">
+          <i class="el-icon-fa-bars drag-handle" title="끌어서 순서 변경"></i>
+        </el-table-column>
         <el-table-column label="순서" width="70">
           <template slot-scope="{ $index }">{{ $index + 1 }}</template>
         </el-table-column>
@@ -62,20 +67,16 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="관리" width="190">
+        <el-table-column label="활성화" width="100">
+          <template slot-scope="{ row }">
+            <el-switch
+              :value="!form.inactive_problem_ids.includes(row._id)"
+              @change="setActive(row._id, $event)"
+            ></el-switch>
+          </template>
+        </el-table-column>
+        <el-table-column label="관리" width="100">
           <template slot-scope="{ $index }">
-            <el-button
-              size="mini"
-              :disabled="$index === 0"
-              @click="move($index, -1)"
-              >↑</el-button
-            >
-            <el-button
-              size="mini"
-              :disabled="$index === form.problem_ids.length - 1"
-              @click="move($index, 1)"
-              >↓</el-button
-            >
             <el-button size="mini" type="danger" @click="remove($index)">
               빼기
             </el-button>
@@ -84,16 +85,17 @@
       </el-table>
 
       <div class="actions">
+        <el-button v-if="form.id" @click="goList">취소</el-button>
         <el-button type="primary" :loading="saving" @click="save">
           {{ form.id ? "수정 저장" : "문제집 생성" }}
         </el-button>
-        <el-button v-if="form.id" @click="goList">취소</el-button>
       </div>
     </Panel>
   </div>
 </template>
 
 <script>
+import Sortable from "sortablejs"
 import api from "../../api"
 
 const PAGE_SIZE = 250
@@ -104,6 +106,7 @@ const emptyForm = () => ({
   description: "",
   visible: true,
   problem_ids: [],
+  inactive_problem_ids: [],
 })
 
 export default {
@@ -139,6 +142,17 @@ export default {
   mounted() {
     this.loadProblems()
     this.init()
+    this.sortable = Sortable.create(
+      this.$refs.table.$el.querySelector(".el-table__body-wrapper tbody"),
+      {
+        handle: ".drag-handle",
+        animation: 150,
+        onEnd: this.handleDragEnd,
+      },
+    )
+  },
+  beforeDestroy() {
+    this.sortable.destroy()
   },
   methods: {
     async loadProblems() {
@@ -164,8 +178,15 @@ export default {
       if (!id) return
       const res = await api.getProblemSet(id)
       if (this.$route.params.problemSetId !== id) return
-      const { title, description, visible, problem_ids } = res.data.data
-      this.form = { id: Number(id), title, description, visible, problem_ids }
+      const data = res.data.data
+      this.form = {
+        id: Number(id),
+        title: data.title,
+        description: data.description,
+        visible: data.visible,
+        problem_ids: data.problem_ids,
+        inactive_problem_ids: data.inactive_problem_ids,
+      }
     },
     addIds(ids) {
       this.form.problem_ids = [...new Set([...this.form.problem_ids, ...ids])]
@@ -197,14 +218,23 @@ export default {
       this.addIds([id])
       this.searched = ""
     },
-    move(index, step) {
+    handleDragEnd({ item, oldIndex, newIndex }) {
+      if (oldIndex === newIndex) return
+      // Sortable이 옮긴 DOM을 되돌리고, 데이터 순서를 바꿔 Vue가 다시 그리게 한다
+      const tbody = item.parentNode
+      tbody.removeChild(item)
+      tbody.insertBefore(item, tbody.children[oldIndex] || null)
       const ids = [...this.form.problem_ids]
-      const [id] = ids.splice(index, 1)
-      ids.splice(index + step, 0, id)
+      ids.splice(newIndex, 0, ...ids.splice(oldIndex, 1))
       this.form.problem_ids = ids
     },
+    setActive(id, active) {
+      const inactive = this.form.inactive_problem_ids.filter((i) => i !== id)
+      this.form.inactive_problem_ids = active ? inactive : [...inactive, id]
+    },
     remove(index) {
-      this.form.problem_ids.splice(index, 1)
+      const [id] = this.form.problem_ids.splice(index, 1)
+      this.setActive(id, true)
     },
     goList() {
       this.$router.push({ name: "problem-set-list" })
@@ -233,12 +263,19 @@ export default {
   width: 100%;
 }
 
+.drag-handle {
+  cursor: move;
+  color: #909399;
+}
+
 .selected-count {
   margin-bottom: 8px;
   font-weight: 600;
 }
 
 .actions {
+  display: flex;
+  justify-content: flex-end;
   margin-top: 16px;
 }
 </style>

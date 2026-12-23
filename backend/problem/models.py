@@ -269,6 +269,7 @@ class ProblemSetItem(models.Model):
     problem_set = models.ForeignKey(ProblemSet, on_delete=models.CASCADE, related_name="items")
     problem = models.ForeignKey(Problem, on_delete=models.CASCADE)
     order = models.PositiveIntegerField()
+    is_active = models.BooleanField(default=True)
 
     class Meta:
         db_table = "problem_set_item"

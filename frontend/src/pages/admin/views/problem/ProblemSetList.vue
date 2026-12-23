@@ -10,6 +10,9 @@
         <el-table-column label="문제 수" width="100">
           <template slot-scope="{ row }">
             {{ row.problem_ids.length }}
+            <span v-if="row.inactive_problem_ids.length">
+              (비활성 {{ row.inactive_problem_ids.length }})
+            </span>
           </template>
         </el-table-column>
         <el-table-column label="공개" width="100">

@@ -11,7 +11,7 @@ from .oj import ProblemAPI
 
 
 def _visible_items():
-    return ProblemSetItem.objects.filter(problem__visible=True, problem__contest_id__isnull=True).order_by("order")
+    return ProblemSetItem.objects.filter(is_active=True, problem__visible=True, problem__contest_id__isnull=True).order_by("order")
 
 
 class ProblemSetAPI(APIView):
@@ -78,12 +78,13 @@ class ProblemSetAdminAPI(APIView):
     @super_admin_required
     def post(self, request):
         data = request.data
+        inactive_ids = set(data.pop("inactive_problem_ids"))
         problems, error = self._find_problems(data.pop("problem_ids"))
         if error:
             return self.error(error)
         with transaction.atomic():
             problem_set = ProblemSet.objects.create(created_by=request.user, **data)
-            self._set_problems(problem_set, problems)
+            self._set_problems(problem_set, problems, inactive_ids)
         return self.success(ProblemSetAdminSerializer(problem_set).data)
 
     @validate_serializer(EditProblemSetSerializer)
@@ -93,6 +94,7 @@ class ProblemSetAdminAPI(APIView):
         problem_set = self._find(data.pop("id"))
         if not problem_set:
             return self.error("Problem set does not exist")
+        inactive_ids = set(data.pop("inactive_problem_ids"))
         problems, error = self._find_problems(data.pop("problem_ids"))
         if error:
             return self.error(error)
@@ -100,7 +102,7 @@ class ProblemSetAdminAPI(APIView):
             for key, value in data.items():
                 setattr(problem_set, key, value)
             problem_set.save()
-            self._set_problems(problem_set, problems)
+            self._set_problems(problem_set, problems, inactive_ids)
         return self.success(ProblemSetAdminSerializer(problem_set).data)
 
     @super_admin_required
@@ -128,8 +130,9 @@ class ProblemSetAdminAPI(APIView):
         return [found[display_id] for display_id in display_ids], None
 
     @staticmethod
-    def _set_problems(problem_set, problems):
+    def _set_problems(problem_set, problems, inactive_ids):
         problem_set.items.all().delete()
         ProblemSetItem.objects.bulk_create(
-            ProblemSetItem(problem_set=problem_set, problem=problem, order=order)
+            ProblemSetItem(problem_set=problem_set, problem=problem, order=order,
+                           is_active=problem._id not in inactive_ids)
             for order, problem in enumerate(problems))

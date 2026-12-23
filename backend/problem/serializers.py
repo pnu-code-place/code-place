@@ -384,14 +384,18 @@ class ProblemSetSerializer(serializers.ModelSerializer):
 class ProblemSetAdminSerializer(serializers.ModelSerializer):
     created_by = UsernameSerializer()
     problem_ids = serializers.SerializerMethodField()
+    inactive_problem_ids = serializers.SerializerMethodField()
 
     class Meta:
         model = ProblemSet
-        fields = ("id", "title", "description", "visible", "problem_ids", "created_by", "create_time",
-                  "last_update_time")
+        fields = ("id", "title", "description", "visible", "problem_ids", "inactive_problem_ids", "created_by",
+                  "create_time", "last_update_time")
 
     def get_problem_ids(self, obj):
         return list(obj.items.order_by("order").values_list("problem___id", flat=True))
+
+    def get_inactive_problem_ids(self, obj):
+        return list(obj.items.filter(is_active=False).order_by("order").values_list("problem___id", flat=True))
 
 
 class CreateProblemSetSerializer(serializers.Serializer):
@@ -399,6 +403,8 @@ class CreateProblemSetSerializer(serializers.Serializer):
     description = serializers.CharField(max_length=1000, allow_blank=True, default="")
     visible = serializers.BooleanField(default=True)
     problem_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), max_length=500)
+    inactive_problem_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), max_length=500,
+                                                 default=list)
 
 
 class EditProblemSetSerializer(CreateProblemSetSerializer):

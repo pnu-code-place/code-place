@@ -3276,6 +3276,20 @@ class ProblemSetAPITest(ProblemCreateTestBase):
         self.assertEqual([p["_id"] for p in detail["problems"]], [self.second._id, self.first._id])
         self.assertNotIn("description", detail["problems"][0])
 
+    def test_inactive_problem_stays_in_set_but_is_not_public(self):
+        response = self.create_set(inactive_problem_ids=[self.first._id])
+        set_id = response.data["data"]["id"]
+        self.assertEqual(response.data["data"]["inactive_problem_ids"], [self.first._id])
+        self.assertEqual(len(response.data["data"]["problem_ids"]), 3)
+
+        self.assertEqual(self.client.get(self.url).data["data"][0]["problem_count"], 1)
+        problems = self.client.get(f"{self.url}?id={set_id}").data["data"]["problems"]
+        self.assertEqual([p["_id"] for p in problems], [self.second._id])
+
+        edited = self.client.put(self.admin_url, format="json",
+                                 data={"id": set_id, "title": "set", "problem_ids": [self.first._id]})
+        self.assertEqual(edited.data["data"]["inactive_problem_ids"], [])
+
     def test_hidden_set_is_not_public(self):
         set_id = self.create_set(visible=False).data["data"]["id"]
         self.assertEqual(self.client.get(self.url).data["data"], [])
