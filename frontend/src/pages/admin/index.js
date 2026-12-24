@@ -24,7 +24,6 @@ import "./style.less"
 import ECharts from "vue-echarts"
 import "@/utils/echarts"
 import { initSentry } from "@/utils/sentry"
-import { initAnalytics } from "@/utils/analytics"
 
 const legacyPanelTag = "Panel"
 const legacySaveTag = "Save"
@@ -65,6 +64,5 @@ Vue.prototype.$success = (msg) => {
 }
 
 initSentry(Vue)
-initAnalytics()
 
 new Vue(Vue.util.extend({ router, store, i18n }, App)).$mount("#app")

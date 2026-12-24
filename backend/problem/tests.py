@@ -1167,6 +1167,19 @@ class ProblemLLMHintAPITest(ProblemCreateTestBase):
         self.assertNotIn('event: app-error', body)
         mocked_post.assert_called_once()
 
+    @mock.patch("problem.ai_assistant.client.requests.post")
+    def test_done_event_carries_hint_log_id(self, mocked_post):
+        mocked_post.return_value = self._mock_streaming_response([
+            'data: {"choices":[{"delta":{"content":"힌트"}}]}',
+            "data: [DONE]",
+        ])
+        contest, problem = self._make_contest("C-302")
+
+        body = self._streaming_body(self.client.get(f"{self.url}?problem_id={problem._id}&contest_id={contest.id}"))
+
+        log = ProblemAIHintLog.objects.get(user=self.user, problem=problem)
+        self.assertIn(f'"hint_log_id": {log.id}', body)
+
     def test_contest_stream_llm_hint_ai_disabled(self):
         """app-error when ai_assistant_enabled=False."""
         contest, problem = self._make_contest(ai_assistant_enabled=False)
