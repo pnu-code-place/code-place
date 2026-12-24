@@ -365,7 +365,7 @@ export default {
       const editorAreaTop = editorArea
         ? editorArea.getBoundingClientRect().top
         : parentRect.top
-      const minPanelHeight = 120
+      const minPanelHeight = 131
       const minEditorHeight = 220
       const newHeight = parentRect.bottom - e.clientY
       const maxPanelHeight = parentRect.bottom - editorAreaTop - minEditorHeight

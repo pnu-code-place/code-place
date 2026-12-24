@@ -2,6 +2,7 @@
   <div class="contest-problem-navigator">
     <div class="navigator-panel">
       <div
+        ref="problemList"
         class="navigator-problems"
         :class="{ 'is-scrolling': isScrolling }"
         :aria-busy="loading"
@@ -87,6 +88,13 @@ export default {
       isScrolling: false,
     }
   },
+  watch: {
+    problemID: "scrollToActiveProblem",
+    problems: "scrollToActiveProblem",
+  },
+  mounted() {
+    this.scrollToActiveProblem()
+  },
   beforeDestroy() {
     clearTimeout(this.scrollTimer)
   },
@@ -162,14 +170,38 @@ export default {
       const target = event.currentTarget
       const targetRect = target.getBoundingClientRect()
       const rootRect = this.$el.getBoundingClientRect()
+      this.tooltipTarget = target
       this.hoveredProblem = problem
       this.tooltipTop = targetRect.top - rootRect.top + targetRect.height / 2
     },
     hideTooltip() {
       this.hoveredProblem = null
+      this.tooltipTarget = null
+    },
+    scrollToActiveProblem() {
+      this.$nextTick(() => {
+        const list = this.$refs.problemList
+        const active =
+          list && list.querySelector(".navigator-problem-button.active")
+        if (!active) {
+          return
+        }
+        const top = active.offsetTop - list.offsetTop
+        const bottom = top + active.offsetHeight
+        if (top < list.scrollTop) {
+          list.scrollTop = top
+        } else if (bottom > list.scrollTop + list.clientHeight) {
+          list.scrollTop = bottom - list.clientHeight
+        }
+      })
     },
     onProblemsScroll() {
-      this.hideTooltip()
+      const target = this.tooltipTarget
+      if (this.hoveredProblem && target && target === document.activeElement) {
+        this.showTooltip(this.hoveredProblem, { currentTarget: target })
+      } else {
+        this.hideTooltip()
+      }
       this.isScrolling = true
       clearTimeout(this.scrollTimer)
       this.scrollTimer = setTimeout(() => {
@@ -260,14 +292,14 @@ export default {
   padding: 2px 0;
 }
 
-@supports (-moz-appearance: none) {
+@supports not selector(::-webkit-scrollbar) {
   .navigator-problems {
     scrollbar-width: thin;
     scrollbar-color: transparent transparent;
   }
 
   .navigator-problems.is-scrolling {
-    scrollbar-color: var(--navigator-border) transparent;
+    scrollbar-color: var(--navigator-muted) transparent;
   }
 }
 
@@ -285,7 +317,7 @@ export default {
 }
 
 .navigator-problems.is-scrolling::-webkit-scrollbar-thumb {
-  background: var(--navigator-border);
+  background: var(--navigator-muted);
 }
 
 .navigator-problem-button {

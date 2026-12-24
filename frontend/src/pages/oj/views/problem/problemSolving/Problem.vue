@@ -1807,7 +1807,7 @@ export default {
 
 .tab-headers {
   display: flex;
-  height: var(--ps-header-height);
+  min-height: var(--ps-header-height);
 }
 
 .pane-collapse-btn {
