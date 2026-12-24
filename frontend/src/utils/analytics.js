@@ -2,7 +2,9 @@ import {
   GA4_MEASUREMENT_IDS,
   GA4_DEBUG_HOSTNAMES,
   GA4_EXCLUDED_PATH_PREFIXES,
+  STORAGE_KEY,
 } from "@/utils/constants"
+import storage from "@/utils/storage"
 
 function hasExcludedPath(url) {
   return GA4_EXCLUDED_PATH_PREFIXES.some((prefix) => url.includes(prefix))
@@ -25,6 +27,10 @@ export function initAnalytics() {
     return
   }
   measurementId = id
+  // 지난 방문에서 측정 제외 대상으로 확인된 브라우저는 첫 페이지 조회부터 보내지 않는다
+  if (storage.get(STORAGE_KEY.GA4_EXCLUDED)) {
+    window[`ga-disable-${measurementId}`] = true
+  }
 
   window.dataLayer = window.dataLayer || []
   window.gtag = gtag
@@ -42,6 +48,19 @@ export function initAnalytics() {
   script.async = true
   script.src = `https://www.googletagmanager.com/gtag/js?id=${measurementId}`
   document.head.appendChild(script)
+}
+
+// 측정 제외 여부 설정 (최고 관리자는 GA4로 아무것도 보내지 않는다)
+// 로그인 정보는 페이지를 연 뒤에 도착하므로, 다음 방문을 위해 브라우저에도 저장해 둔다
+export function setAnalyticsExcluded(excluded) {
+  if (excluded) {
+    storage.set(STORAGE_KEY.GA4_EXCLUDED, true)
+  } else {
+    storage.remove(STORAGE_KEY.GA4_EXCLUDED)
+  }
+  if (measurementId) {
+    window[`ga-disable-${measurementId}`] = !!excluded
+  }
 }
 
 // DB의 user_id 전송

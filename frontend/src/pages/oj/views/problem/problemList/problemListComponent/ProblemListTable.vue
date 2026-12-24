@@ -203,12 +203,23 @@ export default {
       type: Number,
       default: 15,
     },
+    // GA4 문제 클릭 이벤트에 남길 진입 경로
+    entrySource: {
+      type: String,
+      default: "problem_list",
+    },
+    // 문제 클릭 이벤트에 함께 보낼 값 (예: 문제집 번호)
+    entryParams: {
+      type: Object,
+      default: () => ({}),
+    },
   },
   methods: {
     enterProblemDetail(problemId, problemTitle) {
       trackEvent("problem_click", {
         problem_id: problemId,
-        entry_source: "problem_list",
+        entry_source: this.entrySource,
+        ...this.entryParams,
       })
       this.$router.push({
         name: "problem-details",
