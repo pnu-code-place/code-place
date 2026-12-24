@@ -136,7 +136,7 @@
     <button
       class="hamburger-btn"
       @click="mobileMenuOpen = true"
-      aria-label="메뉴 열기"
+      :aria-label="$t('m.Nav_Menu_Open')"
     >
       <span class="hamburger-line" />
       <span class="hamburger-line" />
@@ -158,7 +158,7 @@
           <button
             class="drawer-close-btn"
             @click="mobileMenuOpen = false"
-            aria-label="메뉴 닫기"
+            :aria-label="$t('m.Nav_Menu_Close')"
           >
             <svg
               width="20"
@@ -178,59 +178,59 @@
             class="mobile-nav-item"
             :class="{ active: activeMenu === '/' }"
             @click="mobileNavigate('/')"
-            >홈</a
+            >{{ $t("m.Home") }}</a
           >
           <a
             class="mobile-nav-item"
             :class="{ active: activeMenu === '/problem' }"
             @click="mobileNavigate('/problem')"
-            >문제</a
+            >{{ $t("m.NavProblems") }}</a
           >
           <div class="mobile-nav-sub">
-            <a class="mobile-nav-subitem" @click="mobileNavigate('/problem')"
-              >전체 문제</a
-            >
+            <a class="mobile-nav-subitem" @click="mobileNavigate('/problem')">{{
+              $t("m.Problem_All")
+            }}</a>
             <a
               class="mobile-nav-subitem"
               @click="mobileNavigate('/problem-set')"
-              >문제집</a
+              >{{ $t("m.Problem_Set") }}</a
             >
           </div>
           <a
             class="mobile-nav-item"
             :class="{ active: activeMenu === '/community' }"
             @click="mobileNavigate('/community')"
-            >커뮤니티</a
+            >{{ $t("m.Community") }}</a
           >
           <div class="mobile-nav-sub">
             <a
               class="mobile-nav-subitem"
               @click="mobileNavigate('/community/free')"
-              >자유게시판</a
+              >{{ $t("m.Community_Free") }}</a
             >
             <a
               class="mobile-nav-subitem"
               @click="mobileNavigate('/community/question')"
-              >질문게시판</a
+              >{{ $t("m.Community_Question") }}</a
             >
           </div>
           <a
             class="mobile-nav-item"
             :class="{ active: activeMenu === '/contest' }"
             @click="mobileNavigate('/contest')"
-            >대회</a
+            >{{ $t("m.Contests") }}</a
           >
           <a
             class="mobile-nav-item"
             :class="{ active: activeMenu === '/acm-rank' }"
             @click="mobileNavigate('/acm-rank')"
-            >랭킹</a
+            >{{ $t("m.Rank") }}</a
           >
           <a
             class="mobile-nav-item"
             :class="{ active: activeMenu === '/status' }"
             @click="mobileNavigate('/status')"
-            >제출 현황</a
+            >{{ $t("m.NavStatus") }}</a
           >
         </nav>
         <div class="mobile-drawer-footer">
@@ -238,28 +238,32 @@
             <a
               class="mobile-nav-item"
               @click="mobileNavigate(`/user-home/dashboard/${user.username}`)"
-              >마이페이지</a
+              >{{ $t("m.MyHome") }}</a
             >
-            <a class="mobile-nav-item" @click="mobileNavigate('/user-setting')"
-              >설정</a
+            <a
+              class="mobile-nav-item"
+              @click="mobileNavigate('/user-setting')"
+              >{{ $t("m.Settings") }}</a
             >
             <a
               v-if="isAdminRole"
               class="mobile-nav-item"
               @click="mobileNavigate('/admin')"
-              >관리자</a
+              >{{ $t("m.Management") }}</a
             >
-            <a class="mobile-nav-item danger" @click="mobileNavigate('/logout')"
-              >로그아웃</a
+            <a
+              class="mobile-nav-item danger"
+              @click="mobileNavigate('/logout')"
+              >{{ $t("m.Logout") }}</a
             >
           </template>
           <template v-else>
             <div class="mobile-auth-buttons">
               <button class="btn-login" @click="mobileBtnClick('login')">
-                로그인
+                {{ $t("m.Login") }}
               </button>
               <button class="btn-register" @click="mobileBtnClick('register')">
-                회원가입
+                {{ $t("m.Register") }}
               </button>
             </div>
           </template>
