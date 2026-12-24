@@ -370,7 +370,7 @@ export default {
       runStatus: "idle",
       runResult: {},
       code: "",
-      language: "C++",
+      language: "",
       codePerLanguage: {},
       languages: {
         type: Array,
@@ -517,7 +517,7 @@ export default {
       this.captchaSrc = ""
       this.submitting = false
       this.code = ""
-      this.language = "C++"
+      this.language = ""
       this.codePerLanguage = {}
       this.submissionId = ""
       this.submitted = false
@@ -813,6 +813,23 @@ export default {
         this.refreshStatus = null
       }
     },
+    waitForProfile() {
+      if (this.$store.state.user.profileResolved) {
+        return Promise.resolve()
+      }
+      return new Promise((resolve) => {
+        const done = () => {
+          clearTimeout(timer)
+          unwatch()
+          resolve()
+        }
+        const timer = setTimeout(done, 3000)
+        const unwatch = this.$watch(
+          () => this.$store.state.user.profileResolved,
+          (resolved) => resolved && done(),
+        )
+      })
+    },
     isUntouchedCode(problem, language, code) {
       const template = (problem.template && problem.template[language]) || ""
       return !code || !code.trim() || code === template
@@ -945,7 +962,11 @@ export default {
           this.problem = problem
 
           if (restoreCode && !this.restoreCurrentCode(problem)) {
-            this.applyProblemTemplate()
+            this.waitForProfile().then(() => {
+              if (requestSeq === this.problemRequestSeq) {
+                this.applyProblemTemplate()
+              }
+            })
           }
         },
         (error) => {
