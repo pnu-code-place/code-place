@@ -79,10 +79,12 @@ export default {
         connectionCount: 3,
         leaveConfirm: this.$i18n.t("m.Uploading_is_in_progress"),
       },
+      allowedTags: ["em"],
       allowedStyles: {
         // span: ['color']
       },
     })
+    this.keepTextWhitespace()
     const uploader = this.editor.uploader
     uploader._xhrUpload = (file) => {
       const suffix = (file.name || "").split(".").pop().toLowerCase()
@@ -143,6 +145,27 @@ export default {
     },
   },
   methods: {
+    // tar-simditor가 텍스트 노드마다 trim()해서 서식 앞뒤 공백과 &nbsp; 들여쓰기가 사라지는 것을 막는다
+    keepTextWhitespace() {
+      const { formatter, util } = this.editor
+      const cleanNode = formatter.cleanNode
+      formatter.cleanNode = function (node, recursive) {
+        const el = node && node.jquery ? node[0] : node
+        if (!el || el.nodeType !== Node.TEXT_NODE) {
+          return cleanNode.call(this, node, recursive)
+        }
+        const text = el.textContent.replace(/(\r\n|\n|\r)/gm, "")
+        const besideBlock = [el.previousSibling, el.nextSibling].some(
+          (sibling) => util.isBlockNode(sibling),
+        )
+        if (!text || (/^[ \t]*$/.test(text) && besideBlock)) {
+          el.parentNode.removeChild(el)
+        } else if (text !== el.textContent) {
+          el.textContent = text
+        }
+        return null
+      }
+    },
     async uploadImage(file) {
       try {
         const form = new FormData()
