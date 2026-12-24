@@ -2,34 +2,58 @@
   <main>
     <router-link :to="{ name: 'problem-set' }" class="back-link">
       <Icon type="chevron-left"></Icon>
-      문제집 목록
+      {{ $t("m.Problem_Set_Back_To_List") }}
     </router-link>
 
     <template v-if="loading || problemSet">
-      <section v-if="problemSet" class="set-card">
-        <header class="card-header">
-          <div>
-            <h2>{{ problemSet.title }}</h2>
-            <p>{{ problemSet.description }}</p>
-          </div>
-          <span class="problem-count">{{ problems.length }}문제</span>
-        </header>
-        <ProblemSetProgress :solved="solvedCount" :total="problems.length" />
+      <section v-if="problemSet" class="set-header">
+        <h2>{{ problemSet.title }}</h2>
+        <p v-if="problemSet.description">{{ problemSet.description }}</p>
+        <div v-if="isAuthenticated" class="progress-row">
+          <ProblemSetProgress
+            large
+            :solved="solvedCount"
+            :total="problems.length"
+          />
+          <router-link
+            v-if="solvedCount === 0 && problems.length"
+            :to="firstProblemRoute"
+            class="start-button"
+            @click.native="trackFirstProblemClick"
+          >
+            {{ $t("m.Problem_Set_Start_First") }}
+          </router-link>
+        </div>
+        <span v-else class="problem-count">
+          {{ $t("m.Problem_Set_Problem_Count", { count: problems.length }) }}
+        </span>
       </section>
 
       <ProblemListTable
-        :problemList="sortedProblems"
+        :problemList="pagedProblems"
         :loading="loading"
         :skeletonCount="10"
         :showSolvedStatus="isAuthenticated"
+        entrySource="problem_set"
+        :entryParams="entryParams"
         :sort="sort"
-        @sort-change="sort = $event"
+        @sort-change="changeSort"
         @select-tag="showTag"
       />
+      <Pagination
+        v-if="problems.length > PAGE_SIZES[0]"
+        :total="problems.length"
+        :page-size.sync="limit"
+        :current.sync="page"
+        :page-size-opts="PAGE_SIZES"
+        :show-sizer="true"
+        @on-page-size-change="page = 1"
+      >
+      </Pagination>
     </template>
 
     <p v-else-if="!loading" class="set-card not-found">
-      문제집을 찾을 수 없습니다.
+      {{ $t("m.Problem_Set_Not_Found") }}
     </p>
   </main>
 </template>
@@ -37,8 +61,12 @@
 <script>
 import { mapGetters } from "vuex"
 import api from "@oj/api"
+import { trackEvent } from "@/utils/analytics"
+import Pagination from "@oj/components/Pagination"
 import ProblemListTable from "../problemList/problemListComponent/ProblemListTable.vue"
 import ProblemSetProgress from "./ProblemSetProgress.vue"
+
+const PAGE_SIZES = [15, 30, 50, 100, 200]
 
 const DIFFICULTY_ORDER = { VeryLow: 1, Low: 2, Mid: 3, High: 4, VeryHigh: 5 }
 
@@ -54,18 +82,37 @@ const SORT_VALUES = {
 
 export default {
   name: "ProblemSetDetail",
-  components: { ProblemListTable, ProblemSetProgress },
+  components: { Pagination, ProblemListTable, ProblemSetProgress },
   data() {
     return {
       problemSet: null,
       loading: true,
       sort: "",
+      page: 1,
+      limit: PAGE_SIZES[0],
+      PAGE_SIZES,
     }
   },
   computed: {
     ...mapGetters(["isAuthenticated"]),
     problems() {
       return this.problemSet ? this.problemSet.problems : []
+    },
+    // GA4 문제 클릭 이벤트에 어느 문제집인지 함께 보낸다
+    entryParams() {
+      return { problem_set_id: Number(this.$route.params.setID) }
+    },
+    pagedProblems() {
+      const start = (this.page - 1) * this.limit
+      return this.sortedProblems.slice(start, start + this.limit)
+    },
+    // 아직 하나도 풀지 않았을 때 보여주는 버튼의 이동 주소
+    firstProblemRoute() {
+      const first = this.problems[0]
+      return {
+        name: "problem-details",
+        params: { problemID: first._id, problemTitle: first.title },
+      }
     },
     solvedCount() {
       return this.problems.filter((problem) => problem.my_status === 0).length
@@ -82,6 +129,7 @@ export default {
   watch: {
     "$route.params.setID"() {
       this.loading = true
+      this.page = 1
       this.load()
     },
     isAuthenticated() {
@@ -101,6 +149,17 @@ export default {
       } finally {
         this.loading = false
       }
+    },
+    trackFirstProblemClick() {
+      trackEvent("problem_click", {
+        problem_id: this.problems[0]._id,
+        entry_source: "problem_set",
+        ...this.entryParams,
+      })
+    },
+    changeSort(sort) {
+      this.sort = sort
+      this.page = 1
     },
     showTag(tag) {
       this.$router.push({ name: "problem-list", query: { tag } })
@@ -158,35 +217,65 @@ main {
   color: #7b8191;
 }
 
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
+.set-header {
+  margin: 4px 0 24px;
+  padding: 0 4px;
 
   h2 {
-    font-size: 20px;
+    font-size: 26px;
+    font-weight: 700;
     color: #14141f;
   }
 
   p {
-    margin-top: 4px;
+    margin-top: 6px;
     font-size: 14px;
     color: #7b8191;
+    white-space: pre-line;
+  }
+
+  .progress-row,
+  .problem-count {
+    margin-top: 18px;
+  }
+}
+
+.progress-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  // 버튼이 사라져도 아래 표의 위치가 바뀌지 않도록 버튼 높이만큼 확보한다
+  min-height: 36px;
+
+  .progress {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.start-button {
+  flex-shrink: 0;
+  padding: 7px 16px;
+  border-radius: 8px;
+  background: #5b64ed;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background 0.2s;
+
+  &:hover {
+    background: #4a53d9;
+    color: #fff;
   }
 }
 
 .problem-count {
-  flex-shrink: 0;
+  display: inline-block;
   padding: 4px 12px;
   border-radius: 999px;
   background: #eeeffe;
   color: #5b64ed;
   font-size: 13px;
   font-weight: 700;
-}
-
-.set-card {
-  margin-bottom: 16px;
 }
 </style>

@@ -3,7 +3,7 @@
     <h1 class="main-title">{{ $t("m.Problem_Set") }}</h1>
 
     <p v-if="!loading && problemSets.length === 0" class="empty-state">
-      아직 등록된 문제집이 없습니다.
+      {{ $t("m.Problem_Set_Empty") }}
     </p>
 
     <div v-else class="card-list">
@@ -13,17 +13,20 @@
         :to="{ name: 'problem-set-detail', params: { setID: set.id } }"
         class="set-card"
       >
-        <header class="card-header">
-          <div>
-            <h2>{{ set.title }}</h2>
-            <p>{{ set.description }}</p>
-          </div>
-          <span class="problem-count">{{ set.problem_count }}문제</span>
-        </header>
+        <div class="card-text">
+          <h2>{{ set.title }}</h2>
+          <p v-if="set.description">{{ set.description }}</p>
+        </div>
         <ProblemSetProgress
+          v-if="isAuthenticated"
+          class="card-progress"
           :solved="set.solved_count"
           :total="set.problem_count"
         />
+        <span v-else class="problem-count">
+          {{ $t("m.Problem_Set_Problem_Count", { count: set.problem_count }) }}
+        </span>
+        <Icon type="chevron-right" class="card-arrow"></Icon>
       </router-link>
     </div>
   </main>
@@ -99,56 +102,102 @@ main {
 .card-list {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .set-card {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  min-height: 92px;
+  padding: 22px 28px;
   color: inherit;
-  transition:
-    border-color 0.2s,
-    box-shadow 0.2s;
-
-  padding: 24px;
   background: #fff;
-  border: 1px solid #dedede;
-  border-radius: 12px;
+  border-radius: 18px;
+  box-shadow:
+    0 1px 2px rgba(20, 20, 40, 0.04),
+    0 8px 24px rgba(20, 20, 40, 0.05);
+  transition:
+    box-shadow 0.2s,
+    transform 0.2s;
 
   &:hover {
-    border-color: #5b64ed;
-    box-shadow: 0 4px 16px rgba(91, 100, 237, 0.14);
+    transform: translateY(-1px);
+    box-shadow:
+      0 1px 2px rgba(20, 20, 40, 0.05),
+      0 12px 32px rgba(91, 100, 237, 0.14);
+
+    .card-arrow {
+      color: #5b64ed;
+      transform: translateX(3px);
+    }
   }
 
+  // 좁은 화면에서는 진행도를 제목 아래 줄로 내린다
   @media (max-width: 768px) {
-    padding: 16px;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 18px;
   }
 }
 
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
+.card-text {
+  flex: 1;
+  min-width: 0;
 
   h2 {
-    font-size: 20px;
-    color: #14141f;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: #191f28;
   }
 
   p {
-    margin-top: 4px;
+    margin-top: 6px;
     font-size: 14px;
-    color: #7b8191;
+    color: #8b95a1;
+  }
+
+  h2,
+  p {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 768px) {
+    flex-basis: calc(100% - 30px);
+  }
+}
+
+.card-progress {
+  flex: 0 0 280px;
+
+  // 숫자 자릿수가 달라도 게이지 길이가 카드마다 같도록 폭을 고정한다
+  /deep/ .progress-text {
+    min-width: 48px;
+    text-align: right;
+  }
+
+  @media (max-width: 768px) {
+    order: 1;
+    flex: 1 0 100%;
   }
 }
 
 .problem-count {
   flex-shrink: 0;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: #eeeffe;
-  color: #5b64ed;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 500;
+  color: #8b95a1;
+}
+
+.card-arrow {
+  flex-shrink: 0;
+  font-size: 14px;
+  color: #c4c9d4;
+  transition:
+    color 0.2s,
+    transform 0.2s;
 }
 </style>
