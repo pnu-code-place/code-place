@@ -79,7 +79,7 @@ export default {
         connectionCount: 3,
         leaveConfirm: this.$i18n.t("m.Uploading_is_in_progress"),
       },
-      allowedTags: ["em"],
+      allowedTags: ["em", "sup", "sub"],
       allowedStyles: {
         // span: ['color']
       },
@@ -149,16 +149,24 @@ export default {
     keepTextWhitespace() {
       const { formatter, util } = this.editor
       const cleanNode = formatter.cleanNode
+      const isBreak = (node) =>
+        util.isBlockNode(node) ||
+        (!!node && /^(br|h6|thead|tbody|tr|th|td)$/i.test(node.nodeName))
       formatter.cleanNode = function (node, recursive) {
         const el = node && node.jquery ? node[0] : node
         if (!el || el.nodeType !== Node.TEXT_NODE) {
           return cleanNode.call(this, node, recursive)
         }
-        const text = el.textContent.replace(/(\r\n|\n|\r)/gm, "")
-        const besideBlock = [el.previousSibling, el.nextSibling].some(
-          (sibling) => util.isBlockNode(sibling),
-        )
-        if (!text || (/^[ \t]*$/.test(text) && besideBlock)) {
+        const text = el.textContent.replace(/[ \t]*[\r\n]+[ \t]*/g, " ")
+        const atBlockEdge =
+          util.isBlockNode(el.parentNode) &&
+          (!el.previousSibling || !el.nextSibling)
+        const removable =
+          atBlockEdge ||
+          [el.previousSibling, el.nextSibling].some((sibling) =>
+            isBreak(sibling),
+          )
+        if (!text || (/^[ \t]*$/.test(text) && removable)) {
           el.parentNode.removeChild(el)
         } else if (text !== el.textContent) {
           el.textContent = text
