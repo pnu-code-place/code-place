@@ -33,13 +33,13 @@ class Migration(migrations.Migration):
             name='ProblemSetItem',
             fields=[
                 ('id', models.AutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('order', models.PositiveIntegerField()),
+                ('item_order', models.PositiveIntegerField()),
                 ('problem', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to='problem.problem')),
                 ('problem_set', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='items', to='problem.problemset')),
             ],
             options={
                 'db_table': 'problem_set_item',
-                'ordering': ('order',),
+                'ordering': ('item_order',),
             },
         ),
         migrations.AddField(
