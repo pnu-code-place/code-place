@@ -31,6 +31,8 @@ import AnnouncementDetail from "../views/notice/AnnouncementDetail.vue"
 import { Community } from "../views/community"
 import PostDetail from "../views/community/PostDetail.vue"
 import CreatePostPage from "../views/community/CreatePostPage.vue"
+import ProblemSet from "../views/problem/problemSet/ProblemSet.vue"
+import ProblemSetDetail from "../views/problem/problemSet/ProblemSetDetail.vue"
 
 export default [
   {
@@ -109,6 +111,18 @@ export default [
     path: "/problem",
     meta: { title: "Problem List" },
     component: ProblemList,
+  },
+  {
+    name: "problem-set",
+    path: "/problem-set",
+    meta: { title: "Problem Set" },
+    component: ProblemSet,
+  },
+  {
+    name: "problem-set-detail",
+    path: "/problem-set/:setID",
+    meta: { title: "Problem Set" },
+    component: ProblemSetDetail,
   },
   {
     name: "problem-details",

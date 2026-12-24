@@ -245,6 +245,7 @@ export const STORAGE_KEY = {
   AUTHED: "authed",
   PROBLEM_CODE: "problemCode",
   languages: "languages",
+  GA4_EXCLUDED: "ga4Excluded",
 }
 
 // NOTE: 기본적으로 백엔드에서 user profile을 생성할 때 default avatar가

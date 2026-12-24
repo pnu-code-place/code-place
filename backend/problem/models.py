@@ -248,3 +248,32 @@ class Problem(models.Model):
             self.curr_week_info['success_rate'] = (self.curr_week_info['accepted'] / self.curr_week_info['submission']) \
                                                   * 100
             self.save(update_fields=["curr_week_info"])
+
+
+class ProblemSet(models.Model):
+    """문제집"""
+    title = models.TextField()
+    description = models.TextField(blank=True, default="")
+    visible = models.BooleanField(default=True)
+    created_by = models.ForeignKey(User, on_delete=models.CASCADE)
+    create_time = models.DateTimeField(auto_now_add=True)
+    last_update_time = models.DateTimeField(auto_now=True)
+    problems = models.ManyToManyField(Problem, through="ProblemSetItem", related_name="problem_sets")
+
+    class Meta:
+        db_table = "problem_set"
+        ordering = ("create_time", "id")
+
+
+class ProblemSetItem(models.Model):
+    problem_set = models.ForeignKey(ProblemSet, on_delete=models.CASCADE, related_name="items")
+    problem = models.ForeignKey(Problem, on_delete=models.CASCADE)
+    item_order = models.PositiveIntegerField()
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "problem_set_item"
+        ordering = ("item_order",)
+        constraints = [
+            models.UniqueConstraint(fields=["problem_set", "problem"], name="problem_set_item_unique"),
+        ]

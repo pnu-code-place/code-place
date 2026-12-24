@@ -210,6 +210,14 @@ export default {
   getProblemTagList() {
     return ajax("problem/tags", "get")
   },
+  getProblemSetList() {
+    return ajax("problem_set", "get")
+  },
+  getProblemSet(id) {
+    return ajax("problem_set", "get", {
+      params: { id },
+    })
+  },
   getProblemList(offset, limit, searchParams) {
     let params = {
       paging: true,

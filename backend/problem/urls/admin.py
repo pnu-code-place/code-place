@@ -5,9 +5,12 @@ from ..views.admin import (ContestProblemAPI, ProblemAPI, TestCaseAPI, MakeConte
                            ImportContestProblemAPI, ProblemVisibilityAPI, ContestProblemOrderAPI,
                            BOJProblemHideAPI, ProblemNextDisplayIdAPI)
 from ..views.ai_hint_stats import AIHintStatsAPI
+from ..views.problem_set import ProblemSetAdminAPI, ProblemSetVisibleAdminAPI
 
 urlpatterns = [
     re_path(r"^ai_hint_stats/?$", AIHintStatsAPI.as_view(), name="ai_hint_stats_api"),
+    re_path(r"^problem_set/?$", ProblemSetAdminAPI.as_view(), name="problem_set_admin_api"),
+    re_path(r"^problem_set/visible/?$", ProblemSetVisibleAdminAPI.as_view(), name="problem_set_visible_admin_api"),
     re_path(r"^test_case/?$", TestCaseAPI.as_view(), name="test_case_api"),
     re_path(r"^compile_spj/?$", CompileSPJAPI.as_view(), name="compile_spj"),
     re_path(r"^problem/?$", ProblemAPI.as_view(), name="problem_admin_api"),

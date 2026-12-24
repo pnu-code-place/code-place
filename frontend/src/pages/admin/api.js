@@ -310,6 +310,31 @@ export default {
       params,
     })
   },
+  getProblemSetList() {
+    return ajax("admin/problem_set", "get")
+  },
+  getProblemSet(id) {
+    return ajax("admin/problem_set", "get", {
+      params: { id },
+    })
+  },
+  createProblemSet(data) {
+    return ajax("admin/problem_set", "post", { data })
+  },
+  editProblemSet(data) {
+    return ajax("admin/problem_set", "put", { data })
+  },
+  // 공개 여부만 변경
+  changeProblemSetVisible(id, visible) {
+    return ajax("admin/problem_set/visible", "put", {
+      data: { id, visible },
+    })
+  },
+  deleteProblemSet(id) {
+    return ajax("admin/problem_set", "delete", {
+      params: { id },
+    })
+  },
   getActiveBOJProblemCount() {
     return ajax("admin/problem/boj/hide", "get")
   },

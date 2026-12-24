@@ -9,7 +9,8 @@ from utils.api import UsernameSerializer, serializers
 from utils.constants import Difficulty
 from utils.serializers import LanguageNameMultiChoiceField, SPJLanguageNameChoiceField, LanguageNameChoiceField
 
-from .models import Problem, ProblemRuleType, ProblemTag, ProblemIOMode, ProblemDifficulty, ProblemAIHintLog
+from .models import (Problem, ProblemRuleType, ProblemTag, ProblemIOMode, ProblemDifficulty, ProblemAIHintLog,
+                     ProblemSet)
 from .utils import parse_problem_template
 
 # 등록 후 신규 문제(NEW 태그)로 표시할 기간 (일 단위)
@@ -371,3 +372,45 @@ class MostDifficultProblemSerializer(serializers.ModelSerializer):
 
     def get_tags(self, obj):
         return [tag.name for tag in obj.tags.all()]
+
+
+class ProblemSetSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = ProblemSet
+        fields = ("id", "title", "description")
+
+
+class ProblemSetAdminSerializer(serializers.ModelSerializer):
+    created_by = UsernameSerializer()
+    problem_ids = serializers.SerializerMethodField()
+    inactive_problem_ids = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ProblemSet
+        fields = ("id", "title", "description", "visible", "problem_ids", "inactive_problem_ids", "created_by",
+                  "create_time", "last_update_time")
+
+    def get_problem_ids(self, obj):
+        return list(obj.items.order_by("item_order").values_list("problem___id", flat=True))
+
+    def get_inactive_problem_ids(self, obj):
+        return list(obj.items.filter(is_active=False).order_by("item_order").values_list("problem___id", flat=True))
+
+
+class CreateProblemSetSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=128)
+    description = serializers.CharField(max_length=1000, allow_blank=True, default="")
+    visible = serializers.BooleanField(default=True)
+    problem_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), max_length=500)
+    inactive_problem_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), max_length=500,
+                                                 default=list)
+
+
+class EditProblemSetSerializer(CreateProblemSetSerializer):
+    id = serializers.IntegerField()
+
+
+class ProblemSetVisibleSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    visible = serializers.BooleanField()

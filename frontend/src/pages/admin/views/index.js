@@ -11,6 +11,8 @@ import AIHintStats from "./general/AIHintStats.vue"
 import RealtimeStatus from "./general/RealtimeStatus.vue"
 import Problem from "./problem/Problem.vue"
 import ProblemList from "./problem/ProblemList.vue"
+import ProblemSetManagement from "./problem/ProblemSetManagement.vue"
+import ProblemSetList from "./problem/ProblemSetList.vue"
 import ContestSubmission from "./contest/ContestSubmission.vue"
 import ContestList from "./contest/ContestList.vue"
 import Contest from "./contest/Contest.vue"
@@ -26,6 +28,8 @@ export {
   JudgeServer,
   Problem,
   ProblemList,
+  ProblemSetManagement,
+  ProblemSetList,
   Contest,
   ContestList,
   ContestSubmission,

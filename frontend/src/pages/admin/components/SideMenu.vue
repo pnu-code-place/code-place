@@ -54,6 +54,12 @@
       <el-menu-item index="/problem/batch_ops">{{
         $t("m.Export_Import_Problem")
       }}</el-menu-item>
+      <el-menu-item v-if="isSuperAdmin" index="/problem-sets">{{
+        $t("m.ProblemSet_List")
+      }}</el-menu-item>
+      <el-menu-item v-if="isSuperAdmin" index="/problem-set/create">{{
+        $t("m.Create_ProblemSet")
+      }}</el-menu-item>
     </el-submenu>
     <el-submenu index="contest">
       <template slot="title"
@@ -82,6 +88,11 @@ export default {
   },
   computed: {
     ...mapGetters(["user", "isSuperAdmin", "hasProblemPermission"]),
+  },
+  watch: {
+    "$route.path"(path) {
+      this.currentPath = path
+    },
   },
 }
 </script>
