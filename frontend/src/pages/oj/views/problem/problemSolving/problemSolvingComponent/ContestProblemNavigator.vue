@@ -1,7 +1,12 @@
 <template>
   <div class="contest-problem-navigator">
     <div class="navigator-panel">
-      <div class="navigator-problems" :aria-busy="loading">
+      <div
+        ref="problemList"
+        class="navigator-problems"
+        :aria-busy="loading"
+        @scroll="onProblemsScroll"
+      >
         <div
           v-if="loading && problems.length === 0"
           class="navigator-skeleton-list"
@@ -81,6 +86,13 @@ export default {
       skeletonCount: 8,
     }
   },
+  watch: {
+    problemID: "scrollToActiveProblem",
+    problems: "scrollToActiveProblem",
+  },
+  mounted() {
+    this.scrollToActiveProblem()
+  },
   computed: {
     tooltipStyle() {
       return {
@@ -153,11 +165,38 @@ export default {
       const target = event.currentTarget
       const targetRect = target.getBoundingClientRect()
       const rootRect = this.$el.getBoundingClientRect()
+      this.tooltipTarget = target
       this.hoveredProblem = problem
       this.tooltipTop = targetRect.top - rootRect.top + targetRect.height / 2
     },
     hideTooltip() {
       this.hoveredProblem = null
+      this.tooltipTarget = null
+    },
+    scrollToActiveProblem() {
+      this.$nextTick(() => {
+        const list = this.$refs.problemList
+        const active =
+          list && list.querySelector(".navigator-problem-button.active")
+        if (!active) {
+          return
+        }
+        const top = active.offsetTop - list.offsetTop
+        const bottom = top + active.offsetHeight
+        if (top < list.scrollTop) {
+          list.scrollTop = top
+        } else if (bottom > list.scrollTop + list.clientHeight) {
+          list.scrollTop = bottom - list.clientHeight
+        }
+      })
+    },
+    onProblemsScroll() {
+      const target = this.tooltipTarget
+      if (this.hoveredProblem && target && target === document.activeElement) {
+        this.showTooltip(this.hoveredProblem, { currentTarget: target })
+      } else {
+        this.hideTooltip()
+      }
     },
     navigate(problem, event) {
       if (!problem || this.loading) {
@@ -241,15 +280,7 @@ export default {
   overflow-x: hidden;
   overflow-y: auto;
   padding: 2px 0;
-}
-
-.navigator-problems::-webkit-scrollbar {
-  width: 3px;
-}
-
-.navigator-problems::-webkit-scrollbar-thumb {
-  background: var(--navigator-border);
-  border-radius: 0;
+  --ps-scrollbar-size: 4px;
 }
 
 .navigator-problem-button {

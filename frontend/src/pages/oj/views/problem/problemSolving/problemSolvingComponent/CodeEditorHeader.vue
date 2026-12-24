@@ -167,14 +167,14 @@ export default defineComponent({
 .container-header {
   display: flex;
   justify-content: space-between;
-  height: 50px;
+  height: calc(var(--ps-header-height) - var(--ps-panel-gap));
   width: 100%;
   align-items: center;
   border: 1px solid var(--border-color);
   padding-right: 10px;
   padding-left: 20px;
   border-radius: 7px;
-  margin-bottom: 10px;
+  margin-bottom: var(--ps-panel-gap);
   background-color: var(--ps-content-color);
 
   .header-title {
@@ -185,8 +185,8 @@ export default defineComponent({
 
   .header-title span {
     margin-left: 10px;
-    font-size: medium;
-    font-weight: bold;
+    font-size: var(--ps-header-title-size);
+    font-weight: var(--ps-header-title-weight);
     white-space: nowrap;
   }
 

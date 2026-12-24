@@ -744,24 +744,6 @@ export default {
   gap: 10px;
   margin-bottom: 16px;
   padding: 2px 5px 0 0;
-
-  &::-webkit-scrollbar {
-    width: 6px;
-  }
-
-  &::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background: var(--border-color);
-    border-radius: 3px;
-
-    &:hover {
-      background: var(--text-color);
-      opacity: 0.3;
-    }
-  }
 }
 
 .post-item {

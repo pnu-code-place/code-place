@@ -191,20 +191,6 @@ export default {
 .submission-table-wrapper {
   overflow-x: auto;
   min-width: 0;
-
-  &::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-  &::-webkit-scrollbar-track {
-    background: var(--dropdown-bg);
-    border-radius: 4px;
-  }
-  &::-webkit-scrollbar-thumb {
-    background-color: var(--border-color);
-    border-radius: 4px;
-    border: 2px solid var(--dropdown-bg);
-  }
 }
 
 .submission-table {

@@ -464,22 +464,8 @@ export default defineComponent({
   flex-direction: column;
   background-color: var(--bg-color);
 
-  &::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-  &::-webkit-scrollbar-track {
-    background: var(--dropdown-bg);
-    border-radius: 4px;
-  }
-  &::-webkit-scrollbar-thumb {
-    background-color: var(--border-color);
-    border-radius: 4px;
-    border: 2px solid var(--dropdown-bg);
-  }
-
   .detailCard {
-    flex: 1;
+    flex: 1 0 auto;
     min-height: 100%;
     box-sizing: border-box;
     background-color: var(--bg-color);
