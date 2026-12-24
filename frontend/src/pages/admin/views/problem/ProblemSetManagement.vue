@@ -1,11 +1,13 @@
 <template>
   <div class="view">
-    <Panel :title="form.id ? '문제집 수정' : $t('m.Create_ProblemSet')">
+    <Panel
+      :title="form.id ? $t('m.ProblemSet_Edit') : $t('m.Create_ProblemSet')"
+    >
       <el-form label-position="top" @submit.native.prevent>
-        <el-form-item label="제목" required>
+        <el-form-item :label="$t('m.Title')" required>
           <el-input v-model="form.title" maxlength="128"></el-input>
         </el-form-item>
-        <el-form-item label="설명">
+        <el-form-item :label="$t('m.ProblemSet_Description')">
           <el-input
             v-model="form.description"
             type="textarea"
@@ -13,61 +15,74 @@
             maxlength="1000"
           ></el-input>
         </el-form-item>
-        <el-form-item label="공개 여부">
+        <el-form-item :label="$t('m.Visible')">
           <el-switch v-model="form.visible"></el-switch>
         </el-form-item>
 
-        <el-form-item label="번호로 문제 추가">
-          <el-input
-            v-model="numberInput"
-            placeholder="예: 1-10, 15"
-            @keyup.enter.native="addByNumbers"
-          >
-            <el-button slot="append" @click="addByNumbers">추가</el-button>
-          </el-input>
-        </el-form-item>
-        <el-form-item label="검색해서 문제 추가">
-          <el-select
-            v-model="searched"
-            filterable
-            placeholder="번호 또는 제목"
-            class="problem-search"
-            @change="addSearched"
-          >
-            <el-option
-              v-for="problem in selectableProblems"
-              :key="problem._id"
-              :label="problem._id + '  ' + problem.title"
-              :value="problem._id"
-            ></el-option>
-          </el-select>
+        <el-form-item :label="$t('m.ProblemSet_Add_Problem')">
+          <div class="add-problem-row">
+            <el-input
+              v-model="numberInput"
+              :placeholder="$t('m.ProblemSet_Number_Placeholder')"
+              @keyup.enter.native="addByNumbers"
+            >
+              <el-button slot="append" @click="addByNumbers">{{
+                $t("m.Add")
+              }}</el-button>
+            </el-input>
+            <el-select
+              v-model="searched"
+              filterable
+              :placeholder="$t('m.ProblemSet_Search_Placeholder')"
+              @change="addSearched"
+            >
+              <el-option
+                v-for="problem in selectableProblems"
+                :key="problem._id"
+                :label="problem._id + '  ' + problem.title"
+                :value="problem._id"
+              ></el-option>
+            </el-select>
+          </div>
         </el-form-item>
       </el-form>
 
-      <p class="selected-count">담은 문제 {{ form.problem_ids.length }}개</p>
+      <p class="selected-count">
+        {{
+          $t("m.ProblemSet_Selected_Count", { count: form.problem_ids.length })
+        }}
+      </p>
       <el-table
         ref="table"
         row-key="_id"
         :data="selectedProblems"
-        empty-text="담은 문제가 없습니다."
+        :empty-text="$t('m.ProblemSet_Selected_Empty')"
         max-height="400"
       >
         <el-table-column width="55">
-          <i class="el-icon-fa-bars drag-handle" title="끌어서 순서 변경"></i>
+          <i
+            class="el-icon-fa-bars drag-handle"
+            :title="$t('m.ProblemSet_Drag_Hint')"
+          ></i>
         </el-table-column>
-        <el-table-column label="순서" width="70">
+        <el-table-column :label="$t('m.ProblemSet_Order')" width="70">
           <template slot-scope="{ $index }">{{ $index + 1 }}</template>
         </el-table-column>
-        <el-table-column label="번호" prop="_id" width="140"> </el-table-column>
-        <el-table-column label="제목">
+        <el-table-column
+          :label="$t('m.ProblemSet_Number')"
+          prop="_id"
+          width="140"
+        >
+        </el-table-column>
+        <el-table-column :label="$t('m.Title')">
           <template slot-scope="{ row }">
             {{ row.title }}
             <el-tag v-if="row.visible === false" type="info" size="mini">
-              비공개
+              {{ $t("m.ProblemSet_Private") }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="활성화" width="100">
+        <el-table-column :label="$t('m.ProblemSet_Active')" width="100">
           <template slot-scope="{ row }">
             <el-switch
               :value="!form.inactive_problem_ids.includes(row._id)"
@@ -75,28 +90,51 @@
             ></el-switch>
           </template>
         </el-table-column>
-        <el-table-column label="관리" width="100">
-          <template slot-scope="{ $index }">
-            <el-button size="mini" type="danger" @click="remove($index)">
-              빼기
-            </el-button>
-          </template>
+        <el-table-column :label="$t('m.ProblemList_Operation')" width="120">
+          <div slot-scope="{ row, $index }">
+            <icon-btn
+              v-if="row.id"
+              :name="$t('m.ProblemSet_Preview')"
+              icon="eye"
+              @click.native="preview(row)"
+            ></icon-btn>
+            <icon-btn
+              :name="$t('m.ProblemSet_Remove')"
+              icon="trash"
+              @click.native="remove($index)"
+            ></icon-btn>
+          </div>
         </el-table-column>
       </el-table>
 
       <div class="actions">
-        <el-button v-if="form.id" @click="goList">취소</el-button>
+        <el-button v-if="form.id" @click="goList">{{
+          $t("m.ProblemSet_Cancel")
+        }}</el-button>
         <el-button type="primary" :loading="saving" @click="save">
-          {{ form.id ? "수정 저장" : "문제집 생성" }}
+          {{
+            form.id ? $t("m.ProblemSet_Save_Edit") : $t("m.Create_ProblemSet")
+          }}
         </el-button>
       </div>
     </Panel>
+    <el-dialog
+      :title="$t('m.ProblemSet_Preview_Title')"
+      width="80%"
+      :visible.sync="previewDialogVisible"
+    >
+      <problem-preview
+        v-if="previewProblemData"
+        :problem="previewProblemData"
+      ></problem-preview>
+    </el-dialog>
   </div>
 </template>
 
 <script>
 import Sortable from "sortablejs"
 import api from "../../api"
+import ProblemPreview from "./ProblemPreview.vue"
 
 const PAGE_SIZE = 250
 
@@ -111,6 +149,9 @@ const emptyForm = () => ({
 
 export default {
   name: "ProblemSetManagement",
+  components: {
+    ProblemPreview,
+  },
   data() {
     return {
       form: emptyForm(),
@@ -118,6 +159,8 @@ export default {
       searched: "",
       problems: [],
       saving: false,
+      previewDialogVisible: false,
+      previewProblemData: null,
     }
   },
   computed: {
@@ -211,7 +254,11 @@ export default {
       this.addIds(ids)
       this.numberInput = missing.join(", ")
       if (missing.length) {
-        this.$error("없는 문제 번호입니다: " + missing.join(", "))
+        this.$error(
+          this.$t("m.ProblemSet_Missing_Numbers", {
+            numbers: missing.join(", "),
+          }),
+        )
       }
     },
     addSearched(id) {
@@ -232,6 +279,10 @@ export default {
       const inactive = this.form.inactive_problem_ids.filter((i) => i !== id)
       this.form.inactive_problem_ids = active ? inactive : [...inactive, id]
     },
+    preview(problem) {
+      this.previewProblemData = problem
+      this.previewDialogVisible = true
+    },
     remove(index) {
       const [id] = this.form.problem_ids.splice(index, 1)
       this.setActive(id, true)
@@ -241,7 +292,7 @@ export default {
     },
     async save() {
       if (!this.form.title.trim()) {
-        this.$error("제목을 입력해 주세요.")
+        this.$error(this.$t("m.ProblemSet_Title_Required"))
         return
       }
       const { id, ...data } = this.form
@@ -259,8 +310,14 @@ export default {
 </script>
 
 <style scoped lang="less">
-.problem-search {
-  width: 100%;
+.add-problem-row {
+  display: flex;
+  gap: 12px;
+
+  > * {
+    flex: 1;
+    min-width: 0;
+  }
 }
 
 .drag-handle {
