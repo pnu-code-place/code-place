@@ -507,6 +507,7 @@ export default {
     },
     resetProblemState() {
       this.codeInputTracked = false
+      this.languageAutoPicked = false
       this.clearSubmissionRefresh()
       this.resetSampleRun()
       this.statusVisible = false
@@ -963,8 +964,14 @@ export default {
 
           if (restoreCode && !this.restoreCurrentCode(problem)) {
             this.waitForProfile().then(() => {
-              if (requestSeq === this.problemRequestSeq) {
-                this.applyProblemTemplate()
+              if (requestSeq !== this.problemRequestSeq || this.language) {
+                return
+              }
+              const typedCode = this.code
+              this.applyProblemTemplate()
+              if (typedCode) {
+                this.code = typedCode
+                this.languageAutoPicked = false
               }
             })
           }
