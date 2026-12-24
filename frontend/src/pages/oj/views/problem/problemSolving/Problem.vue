@@ -300,6 +300,10 @@ import {
   buildProblemCodeKey,
   buildLegacyProblemCodeKey,
 } from "@/utils/constants"
+import {
+  pickInitialCodeLanguage,
+  rememberCodeLanguage,
+} from "@/utils/codeLanguage"
 import api, { translateApiMessage } from "@oj/api"
 import { Pane, Splitpanes } from "splitpanes"
 import "splitpanes/dist/splitpanes.css"
@@ -357,6 +361,7 @@ export default {
       problemID: "",
       aiAssistantVisible: false,
       codeInputTracked: false,
+      languageAutoPicked: false,
       paneSizes: [DEFAULT_LEFT_PANE_SIZE, 100 - DEFAULT_LEFT_PANE_SIZE],
       lastLeftPaneSize: DEFAULT_LEFT_PANE_SIZE,
       lastAiPaneSize: DEFAULT_AI_PANE_SIZE,
@@ -365,7 +370,7 @@ export default {
       runStatus: "idle",
       runResult: {},
       code: "",
-      language: "C++",
+      language: "",
       codePerLanguage: {},
       languages: {
         type: Array,
@@ -502,6 +507,7 @@ export default {
     },
     resetProblemState() {
       this.codeInputTracked = false
+      this.languageAutoPicked = false
       this.clearSubmissionRefresh()
       this.resetSampleRun()
       this.statusVisible = false
@@ -512,7 +518,7 @@ export default {
       this.captchaSrc = ""
       this.submitting = false
       this.code = ""
-      this.language = "C++"
+      this.language = ""
       this.codePerLanguage = {}
       this.submissionId = ""
       this.submitted = false
@@ -808,11 +814,37 @@ export default {
         this.refreshStatus = null
       }
     },
+    waitForProfile() {
+      if (this.$store.state.user.profileResolved) {
+        return Promise.resolve()
+      }
+      return new Promise((resolve) => {
+        const done = () => {
+          clearTimeout(timer)
+          unwatch()
+          resolve()
+        }
+        const timer = setTimeout(done, 3000)
+        const unwatch = this.$watch(
+          () => this.$store.state.user.profileResolved,
+          (resolved) => resolved && done(),
+        )
+      })
+    },
+    isUntouchedCode(problem, language, code) {
+      const template = (problem.template && problem.template[language]) || ""
+      return !code || !code.trim() || code === template
+    },
     saveCurrentCode() {
       if (!this.problem.id) {
         return
       }
-      storage.set(buildProblemCodeKey(this.problem.id), {
+      const key = buildProblemCodeKey(this.problem.id)
+      if (this.isUntouchedCode(this.problem, this.language, this.code)) {
+        storage.remove(key)
+        return
+      }
+      storage.set(key, {
         code: this.code,
         language: this.language,
       })
@@ -834,12 +866,23 @@ export default {
       if (!problemCode) {
         return false
       }
+      if (
+        this.isUntouchedCode(problem, problemCode.language, problemCode.code)
+      ) {
+        storage.remove(key)
+        return false
+      }
       this.language = problemCode.language
       this.code = problemCode.code
+      this.languageAutoPicked = false
       return true
     },
     applyProblemTemplate() {
-      this.language = this.problem.languages[0] || "C++"
+      this.language = pickInitialCodeLanguage(
+        this.problem.languages,
+        this.profile,
+      )
+      this.languageAutoPicked = true
       let template = this.problem.template
       if (template && template[this.language]) {
         this.code = template[this.language]
@@ -920,7 +963,17 @@ export default {
           this.problem = problem
 
           if (restoreCode && !this.restoreCurrentCode(problem)) {
-            this.applyProblemTemplate()
+            this.waitForProfile().then(() => {
+              if (requestSeq !== this.problemRequestSeq || this.language) {
+                return
+              }
+              const typedCode = this.code
+              this.applyProblemTemplate()
+              if (typedCode) {
+                this.code = typedCode
+                this.languageAutoPicked = false
+              }
+            })
           }
         },
         (error) => {
@@ -973,6 +1026,8 @@ export default {
       }
 
       this.language = newLang
+      this.languageAutoPicked = false
+      rememberCodeLanguage(this.profile.user && this.profile.user.id, newLang)
       this.$refs.myCm.onLangChange(newLang)
     },
     openSettingsModal(event = {}) {
@@ -1221,6 +1276,7 @@ export default {
     },
     // 문제 화면을 열 때마다 첫 사용자 입력 1번만 보낸다
     onUserCodeInput() {
+      this.languageAutoPicked = false
       if (this.codeInputTracked || this.isContestProblem) {
         return
       }
@@ -1328,6 +1384,7 @@ export default {
       "OIContestRealTimePermission",
       "contestStatus",
       "isDarkMode",
+      "profile",
     ]),
     contest() {
       return this.$store.state.contest.contest
@@ -1383,6 +1440,18 @@ export default {
         resetState: true,
         forceLoadNavigation: to.params.contestID !== from.params.contestID,
       })
+    },
+    profile() {
+      if (!this.languageAutoPicked || !this.problem.languages) {
+        return
+      }
+      const language = pickInitialCodeLanguage(
+        this.problem.languages,
+        this.profile,
+      )
+      if (language !== this.language) {
+        this.applyProblemTemplate()
+      }
     },
   },
 }

@@ -64,6 +64,7 @@
 import { mapGetters, mapActions } from "vuex"
 import api from "@oj/api"
 import { FormMixin } from "@oj/components/mixins"
+import { forgetCodeLanguage } from "@/utils/codeLanguage"
 
 export default {
   name: "OjLoginPage",
@@ -127,6 +128,7 @@ export default {
           (res) => {
             this.btnLoginLoading = false
             this.changeModalStatus({ visible: false })
+            forgetCodeLanguage()
             this.getProfile()
             this.$success(this.$i18n.t("m.Welcome_back"))
           },

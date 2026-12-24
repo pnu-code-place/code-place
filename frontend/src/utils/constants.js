@@ -244,6 +244,7 @@ export const PROBLEM_PERMISSION = {
 export const STORAGE_KEY = {
   AUTHED: "authed",
   PROBLEM_CODE: "problemCode",
+  LAST_CODE_LANGUAGE: "lastCodeLanguage",
   languages: "languages",
   GA4_EXCLUDED: "ga4Excluded",
 }

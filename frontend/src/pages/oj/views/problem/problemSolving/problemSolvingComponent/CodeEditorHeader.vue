@@ -12,6 +12,7 @@
           :id="`code-language-${problem._id}`"
           :aria-expanded="String(languageMenuOpen)"
           :aria-label="$t('m.Code_Editor_Language_Select')"
+          :disabled="!language"
           @click="languageMenuOpen = !languageMenuOpen"
         >
           <span>{{ language }}</span>
@@ -264,9 +265,14 @@ export default defineComponent({
   }
 }
 
-.language-trigger:hover {
+.language-trigger:not(:disabled):hover {
   border-color: var(--custom-btn-hover-color);
   background: var(--header-btn-color);
+}
+
+.language-trigger:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 .language-menu {
