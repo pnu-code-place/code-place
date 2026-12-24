@@ -3258,6 +3258,43 @@ class ProblemSetAPITest(ProblemCreateTestBase):
         self.assertEqual(ProblemSet.objects.count(), 0)
         self.assertTrue(Problem.objects.filter(id=self.first.id).exists())
 
+    def test_change_visible_keeps_problems(self):
+        set_id = self.create_set(inactive_problem_ids=[self.first._id]).data["data"]["id"]
+        url = self.reverse("problem_set_visible_admin_api")
+
+        response = self.client.put(url, format="json", data={"id": set_id, "visible": False})
+
+        self.assertSuccess(response)
+        data = response.data["data"]
+        self.assertFalse(data["visible"])
+        self.assertFalse(ProblemSet.objects.get(id=set_id).visible)
+        # 제목, 설명, 문제 구성과 순서, 비활성 문제는 그대로
+        self.assertEqual((data["title"], data["description"]), ("set", "desc"))
+        self.assertEqual(data["problem_ids"], [self.second._id, self.hidden._id, self.first._id])
+        self.assertEqual(data["inactive_problem_ids"], [self.first._id])
+
+        self.assertSuccess(self.client.put(url, format="json", data={"id": set_id, "visible": True}))
+        self.assertTrue(ProblemSet.objects.get(id=set_id).visible)
+
+    def test_change_visible_rejects_bad_request(self):
+        set_id = self.create_set().data["data"]["id"]
+        url = self.reverse("problem_set_visible_admin_api")
+
+        self.assertFailed(self.client.put(url, format="json", data={"id": 999999, "visible": False}),
+                          "Problem set does not exist")
+        self.assertFailed(self.client.put(url, format="json", data={"id": set_id}))
+        self.assertTrue(ProblemSet.objects.get(id=set_id).visible)
+
+    def test_change_visible_requires_super_admin(self):
+        set_id = self.create_set().data["data"]["id"]
+        url = self.reverse("problem_set_visible_admin_api")
+
+        self.client.logout()
+        self.assertFailed(self.client.put(url, format="json", data={"id": set_id, "visible": False}))
+        self.create_admin()
+        self.assertFailed(self.client.put(url, format="json", data={"id": set_id, "visible": False}))
+        self.assertTrue(ProblemSet.objects.get(id=set_id).visible)
+
     def test_admin_api_requires_super_admin(self):
         self.client.logout()
         self.assertFailed(self.create_set())

@@ -132,16 +132,9 @@ export default {
     },
     // 공개 여부만 바꿔 저장한다. 실패하면 스위치를 원래대로 돌린다
     async updateVisible(problemSet) {
-      const { id, title, description, visible } = problemSet
+      const { id, visible } = problemSet
       try {
-        await api.editProblemSet({
-          id,
-          title,
-          description,
-          visible,
-          problem_ids: problemSet.problem_ids,
-          inactive_problem_ids: problemSet.inactive_problem_ids,
-        })
+        await api.changeProblemSetVisible(id, visible)
       } catch (e) {
         problemSet.visible = !visible
       }

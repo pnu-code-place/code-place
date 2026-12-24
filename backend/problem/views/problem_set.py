@@ -6,12 +6,12 @@ from utils.api import APIView, validate_serializer
 
 from ..models import Problem, ProblemSet, ProblemSetItem
 from ..serializers import (CreateProblemSetSerializer, EditProblemSetSerializer, ProblemPublicListSerializer,
-                           ProblemSetAdminSerializer, ProblemSetSerializer)
+                           ProblemSetAdminSerializer, ProblemSetSerializer, ProblemSetVisibleSerializer)
 from .oj import ProblemAPI
 
 
 def _visible_items():
-    return ProblemSetItem.objects.filter(is_active=True, problem__visible=True, problem__contest_id__isnull=True).order_by("order")
+    return ProblemSetItem.objects.filter(is_active=True, problem__visible=True, problem__contest_id__isnull=True).order_by("item_order")
 
 
 class ProblemSetAPI(APIView):
@@ -133,6 +133,20 @@ class ProblemSetAdminAPI(APIView):
     def _set_problems(problem_set, problems, inactive_ids):
         problem_set.items.all().delete()
         ProblemSetItem.objects.bulk_create(
-            ProblemSetItem(problem_set=problem_set, problem=problem, order=order,
+            ProblemSetItem(problem_set=problem_set, problem=problem, item_order=order,
                            is_active=problem._id not in inactive_ids)
             for order, problem in enumerate(problems))
+
+
+class ProblemSetVisibleAdminAPI(APIView):
+    """문제집의 공개 여부만 변경"""
+
+    @validate_serializer(ProblemSetVisibleSerializer)
+    @super_admin_required
+    def put(self, request):
+        problem_set = ProblemSetAdminAPI._find(request.data["id"])
+        if not problem_set:
+            return self.error("Problem set does not exist")
+        problem_set.visible = request.data["visible"]
+        problem_set.save(update_fields=["visible", "last_update_time"])
+        return self.success(ProblemSetAdminSerializer(problem_set).data)

@@ -392,10 +392,10 @@ class ProblemSetAdminSerializer(serializers.ModelSerializer):
                   "create_time", "last_update_time")
 
     def get_problem_ids(self, obj):
-        return list(obj.items.order_by("order").values_list("problem___id", flat=True))
+        return list(obj.items.order_by("item_order").values_list("problem___id", flat=True))
 
     def get_inactive_problem_ids(self, obj):
-        return list(obj.items.filter(is_active=False).order_by("order").values_list("problem___id", flat=True))
+        return list(obj.items.filter(is_active=False).order_by("item_order").values_list("problem___id", flat=True))
 
 
 class CreateProblemSetSerializer(serializers.Serializer):
@@ -409,3 +409,8 @@ class CreateProblemSetSerializer(serializers.Serializer):
 
 class EditProblemSetSerializer(CreateProblemSetSerializer):
     id = serializers.IntegerField()
+
+
+class ProblemSetVisibleSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    visible = serializers.BooleanField()

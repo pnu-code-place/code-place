@@ -324,6 +324,12 @@ export default {
   editProblemSet(data) {
     return ajax("admin/problem_set", "put", { data })
   },
+  // 공개 여부만 변경
+  changeProblemSetVisible(id, visible) {
+    return ajax("admin/problem_set/visible", "put", {
+      data: { id, visible },
+    })
+  },
   deleteProblemSet(id) {
     return ajax("admin/problem_set", "delete", {
       params: { id },
