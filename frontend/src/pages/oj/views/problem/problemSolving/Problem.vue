@@ -453,6 +453,8 @@ export default {
     window.addEventListener("resize", this.handlePaneWindowResize)
     window.addEventListener("keydown", this.handleSettingsKeydown)
     document.addEventListener("click", this.handleSettingsOutsideClick)
+    this.scrollbarTimers = new WeakMap()
+    this.$el.addEventListener("scroll", this.revealScrollbar, true)
     this.isInitialized = true
     this.$nextTick(() => {
       this.initSplitpanesCustomLogic()
@@ -470,10 +472,23 @@ export default {
     window.removeEventListener("resize", this.handlePaneWindowResize)
     window.removeEventListener("keydown", this.handleSettingsKeydown)
     document.removeEventListener("click", this.handleSettingsOutsideClick)
+    this.$el.removeEventListener("scroll", this.revealScrollbar, true)
     this.resetSampleRun()
     this.removeBeforeUnload()
   },
   methods: {
+    revealScrollbar(event) {
+      const el = event.target
+      if (!(el instanceof Element)) {
+        return
+      }
+      el.classList.add("is-scrolling")
+      clearTimeout(this.scrollbarTimers.get(el))
+      this.scrollbarTimers.set(
+        el,
+        setTimeout(() => el.classList.remove("is-scrolling"), 800),
+      )
+    },
     ...mapActions([
       "changeDomTitle",
       "changeProblemSolvingTheme",
@@ -1513,11 +1528,45 @@ export default {
   transform: translateY(-4px);
 }
 
+.problem-solving-root *::-webkit-scrollbar {
+  width: var(--ps-scrollbar-size);
+  height: var(--ps-scrollbar-size);
+}
+
+.problem-solving-root *::-webkit-scrollbar-track,
+.problem-solving-root *::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.problem-solving-root *::-webkit-scrollbar-thumb {
+  background-color: var(--ps-scrollbar-thumb);
+  border: calc(var(--ps-scrollbar-size) / 4) solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+
+.problem-solving-root *::-webkit-scrollbar-thumb:vertical {
+  background-color: transparent;
+}
+
+.problem-solving-root .is-scrolling::-webkit-scrollbar-thumb:vertical {
+  background-color: var(--ps-scrollbar-thumb);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .problem-solving-root * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--ps-scrollbar-thumb) transparent;
+  }
+}
+
 .problem-solving-root {
   --ps-panel-gap: 6px;
   --ps-header-height: 51px;
   --ps-header-title-size: 15px;
   --ps-header-title-weight: 700;
+  --ps-scrollbar-size: 8px;
+  --ps-scrollbar-thumb: rgba(140, 140, 140, 0.5);
 
   position: relative;
   display: flex;

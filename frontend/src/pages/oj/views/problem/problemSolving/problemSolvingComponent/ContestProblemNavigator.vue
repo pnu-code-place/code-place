@@ -4,7 +4,6 @@
       <div
         ref="problemList"
         class="navigator-problems"
-        :class="{ 'is-scrolling': isScrolling }"
         :aria-busy="loading"
         @scroll="onProblemsScroll"
       >
@@ -85,7 +84,6 @@ export default {
       hoveredProblem: null,
       tooltipTop: 0,
       skeletonCount: 8,
-      isScrolling: false,
     }
   },
   watch: {
@@ -94,9 +92,6 @@ export default {
   },
   mounted() {
     this.scrollToActiveProblem()
-  },
-  beforeDestroy() {
-    clearTimeout(this.scrollTimer)
   },
   computed: {
     tooltipStyle() {
@@ -202,11 +197,6 @@ export default {
       } else {
         this.hideTooltip()
       }
-      this.isScrolling = true
-      clearTimeout(this.scrollTimer)
-      this.scrollTimer = setTimeout(() => {
-        this.isScrolling = false
-      }, 800)
     },
     navigate(problem, event) {
       if (!problem || this.loading) {
@@ -290,34 +280,7 @@ export default {
   overflow-x: hidden;
   overflow-y: auto;
   padding: 2px 0;
-}
-
-@supports not selector(::-webkit-scrollbar) {
-  .navigator-problems {
-    scrollbar-width: thin;
-    scrollbar-color: transparent transparent;
-  }
-
-  .navigator-problems.is-scrolling {
-    scrollbar-color: var(--navigator-muted) transparent;
-  }
-}
-
-.navigator-problems::-webkit-scrollbar {
-  width: 3px;
-}
-
-.navigator-problems::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.navigator-problems::-webkit-scrollbar-thumb {
-  background: transparent;
-  border-radius: 0;
-}
-
-.navigator-problems.is-scrolling::-webkit-scrollbar-thumb {
-  background: var(--navigator-muted);
+  --ps-scrollbar-size: 4px;
 }
 
 .navigator-problem-button {

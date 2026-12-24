@@ -764,14 +764,6 @@ export default {
   overflow-y: auto;
   overflow-x: hidden;
   padding: 16px 14px;
-
-  &::-webkit-scrollbar {
-    width: 6px;
-  }
-  &::-webkit-scrollbar-thumb {
-    background-color: var(--ai-assistant-header-border-color);
-    border-radius: 6px;
-  }
 }
 
 /* 빈 상태 */
@@ -1422,14 +1414,6 @@ export default {
 
   &:disabled {
     cursor: not-allowed;
-  }
-
-  &::-webkit-scrollbar {
-    width: 4px;
-  }
-  &::-webkit-scrollbar-thumb {
-    background-color: var(--ai-assistant-header-border-color);
-    border-radius: 4px;
   }
 }
 
