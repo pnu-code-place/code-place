@@ -1,7 +1,12 @@
 <template>
   <div class="contest-problem-navigator">
     <div class="navigator-panel">
-      <div class="navigator-problems" :aria-busy="loading">
+      <div
+        class="navigator-problems"
+        :class="{ 'is-scrolling': isScrolling }"
+        :aria-busy="loading"
+        @scroll="onProblemsScroll"
+      >
         <div
           v-if="loading && problems.length === 0"
           class="navigator-skeleton-list"
@@ -79,7 +84,11 @@ export default {
       hoveredProblem: null,
       tooltipTop: 0,
       skeletonCount: 8,
+      isScrolling: false,
     }
+  },
+  beforeDestroy() {
+    clearTimeout(this.scrollTimer)
   },
   computed: {
     tooltipStyle() {
@@ -158,6 +167,14 @@ export default {
     },
     hideTooltip() {
       this.hoveredProblem = null
+    },
+    onProblemsScroll() {
+      this.hideTooltip()
+      this.isScrolling = true
+      clearTimeout(this.scrollTimer)
+      this.scrollTimer = setTimeout(() => {
+        this.isScrolling = false
+      }, 800)
     },
     navigate(problem, event) {
       if (!problem || this.loading) {
@@ -243,13 +260,32 @@ export default {
   padding: 2px 0;
 }
 
+@supports (-moz-appearance: none) {
+  .navigator-problems {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .navigator-problems.is-scrolling {
+    scrollbar-color: var(--navigator-border) transparent;
+  }
+}
+
 .navigator-problems::-webkit-scrollbar {
   width: 3px;
 }
 
+.navigator-problems::-webkit-scrollbar-track {
+  background: transparent;
+}
+
 .navigator-problems::-webkit-scrollbar-thumb {
-  background: var(--navigator-border);
+  background: transparent;
   border-radius: 0;
+}
+
+.navigator-problems.is-scrolling::-webkit-scrollbar-thumb {
+  background: var(--navigator-border);
 }
 
 .navigator-problem-button {

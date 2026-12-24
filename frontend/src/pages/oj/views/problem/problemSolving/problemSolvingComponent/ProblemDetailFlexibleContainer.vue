@@ -479,7 +479,7 @@ export default defineComponent({
   }
 
   .detailCard {
-    flex: 1;
+    flex: 1 0 auto;
     min-height: 100%;
     box-sizing: border-box;
     background-color: var(--bg-color);

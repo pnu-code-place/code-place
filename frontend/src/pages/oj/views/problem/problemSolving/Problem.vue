@@ -1514,6 +1514,11 @@ export default {
 }
 
 .problem-solving-root {
+  --ps-panel-gap: 6px;
+  --ps-header-height: 51px;
+  --ps-header-title-size: 15px;
+  --ps-header-title-weight: 700;
+
   position: relative;
   display: flex;
   min-height: calc(100vh - 50px);
@@ -1640,7 +1645,7 @@ export default {
 }
 
 .splitpanes__pane {
-  padding: 6px 3px;
+  padding: var(--ps-panel-gap) 3px;
   // splitpanes 기본 너비 transition 제거
   transition: none !important;
   background-color: var(--ps-background-color);
@@ -1742,25 +1747,38 @@ export default {
 .left-pain-wrapper.has-contest-navigator {
   display: grid;
   grid-template-columns: 60px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 10px;
   position: relative;
+}
+
+.left-pain-wrapper.has-contest-navigator > * {
+  min-height: 0;
 }
 
 .problem-content-wrapper {
   min-width: 0;
   min-height: 0;
   height: 100%;
+  display: flex;
+  flex-direction: column;
 }
 
-.left-pain-wrapper.has-contest-navigator .problem-content-wrapper,
+.problem-content-wrapper > .tab-headers,
+.problem-content-wrapper > .ask-nudge {
+  flex: 0 0 auto;
+}
+
+.left-pain-wrapper.has-contest-navigator .problem-content-wrapper {
+  padding-top: var(--ps-panel-gap);
+  padding-bottom: var(--ps-panel-gap);
+}
+
 .left-pain-wrapper.has-contest-navigator .collapsed-problem-bar {
   padding-top: 10px;
   padding-bottom: 10px;
-}
-
-.left-pain-wrapper.has-contest-navigator .collapsed-problem-bar {
-  height: calc(100% - 20px);
-  margin: 10px 0;
+  height: calc(100% - 2 * var(--ps-panel-gap));
+  margin: var(--ps-panel-gap) 0;
 }
 
 .editor-pane-wrapper {
@@ -1789,6 +1807,7 @@ export default {
 
 .tab-headers {
   display: flex;
+  height: var(--ps-header-height);
 }
 
 .pane-collapse-btn {
@@ -1865,15 +1884,20 @@ export default {
 }
 
 .tab-header {
-  padding: 10px 20px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 22px;
   cursor: pointer;
-  font-size: 14px;
+  font-size: var(--ps-header-title-size);
   border-radius: 7px 7px 0 0;
   border: 1px solid transparent;
 }
 
 .tab-header.active {
-  font-weight: 800;
+  position: relative;
+  z-index: 1;
+  font-weight: var(--ps-header-title-weight);
   background-color: var(--bg-color);
   border: 1px solid var(--border-color);
   border-bottom: none;
@@ -1939,7 +1963,7 @@ export default {
 }
 
 .tab-content {
-  height: calc(100% - 40px);
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   border: 1px solid var(--border-color);

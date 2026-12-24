@@ -699,7 +699,7 @@ export default {
 /* 헤더 */
 .drawer-header {
   flex: 0 0 auto;
-  height: 40px;
+  height: var(--ps-header-height);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -717,8 +717,8 @@ export default {
 }
 
 .header-title {
-  font-size: 15px;
-  font-weight: 700;
+  font-size: var(--ps-header-title-size);
+  font-weight: var(--ps-header-title-weight);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

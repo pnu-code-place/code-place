@@ -428,7 +428,7 @@ export default {
 }
 
 .panel-resize-handle {
-  height: 6px;
+  height: var(--ps-panel-gap);
   cursor: row-resize;
   background-color: transparent;
   position: relative;
@@ -579,7 +579,7 @@ export default {
 
 .run-panel-header {
   flex: 0 0 auto;
-  height: 40px;
+  height: var(--ps-header-height);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -591,8 +591,8 @@ export default {
 
 .run-panel-title {
   color: var(--ps-content-title-color);
-  font-size: 15px;
-  font-weight: 700;
+  font-size: var(--ps-header-title-size);
+  font-weight: var(--ps-header-title-weight);
   white-space: nowrap;
 }
 
