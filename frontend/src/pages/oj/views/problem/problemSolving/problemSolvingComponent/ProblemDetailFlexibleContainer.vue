@@ -340,6 +340,7 @@
 
 <script>
 import { defineComponent } from "vue"
+import { mapGetters } from "vuex"
 import { DIFFICULTY_MAP, FIELD_MAP } from "../../../../../../utils/constants"
 
 export default defineComponent({
@@ -414,6 +415,7 @@ export default defineComponent({
     },
   },
   computed: {
+    ...mapGetters(["contestProblemLabel"]),
     FIELD_MAP() {
       return FIELD_MAP
     },
@@ -430,7 +432,10 @@ export default defineComponent({
     },
     problemTitleText() {
       if (!this.problem || !this.problem._id) return "\u00A0"
-      return `${this.problem._id}. ${this.problem.title}`
+      const label = this.contestID
+        ? this.contestProblemLabel(this.problem._id)
+        : this.problem._id
+      return label ? `${label}. ${this.problem.title}` : this.problem.title
     },
     problemZoomStyle() {
       const scale = this.problemZoomPercent / 100
@@ -459,22 +464,8 @@ export default defineComponent({
   flex-direction: column;
   background-color: var(--bg-color);
 
-  &::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-  &::-webkit-scrollbar-track {
-    background: var(--dropdown-bg);
-    border-radius: 4px;
-  }
-  &::-webkit-scrollbar-thumb {
-    background-color: var(--border-color);
-    border-radius: 4px;
-    border: 2px solid var(--dropdown-bg);
-  }
-
   .detailCard {
-    flex: 1;
+    flex: 1 0 auto;
     min-height: 100%;
     box-sizing: border-box;
     background-color: var(--bg-color);

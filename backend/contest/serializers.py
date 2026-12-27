@@ -32,6 +32,7 @@ class CreateConetestSeriaizer(serializers.Serializer):
     ai_assistant_enabled = serializers.BooleanField(default=False)
     ai_assistant_mode = serializers.ChoiceField(choices=AIHintMode.choices(), required=False)
     ai_assistant_chat_limit = serializers.IntegerField(min_value=1, max_value=CONTEST_CHAT_LIMIT_MAX, required=False)
+    sample_run_enabled = serializers.BooleanField(default=False)
 
 
 class EditConetestSeriaizer(serializers.Serializer):
@@ -48,6 +49,7 @@ class EditConetestSeriaizer(serializers.Serializer):
     ai_assistant_enabled = serializers.BooleanField(required=False)
     ai_assistant_mode = serializers.ChoiceField(choices=AIHintMode.choices(), required=False)
     ai_assistant_chat_limit = serializers.IntegerField(min_value=1, max_value=CONTEST_CHAT_LIMIT_MAX, required=False)
+    sample_run_enabled = serializers.BooleanField(required=False)
 
 
 class ContestAdminSerializer(serializers.ModelSerializer):

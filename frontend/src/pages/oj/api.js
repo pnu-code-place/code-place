@@ -10,7 +10,7 @@ axios.defaults.xsrfHeaderName = "X-CSRFToken"
 axios.defaults.xsrfCookieName = "csrftoken"
 configureAxiosRequestId(axios)
 
-function translateApiMessage(message) {
+export function translateApiMessage(message) {
   if (typeof message !== "string") {
     return message
   }
@@ -162,13 +162,6 @@ export default {
   getMostDifficultProblem() {
     return ajax("problem/most_difficult_problem", "get")
   },
-  freshDisplayID(userID) {
-    return ajax("profile/fresh_display_id", "get", {
-      params: {
-        user_id: userID,
-      },
-    })
-  },
   twoFactorAuth(method, data) {
     return ajax("two_factor_auth", method, {
       data,
@@ -216,6 +209,14 @@ export default {
   },
   getProblemTagList() {
     return ajax("problem/tags", "get")
+  },
+  getProblemSetList() {
+    return ajax("problem_set", "get")
+  },
+  getProblemSet(id) {
+    return ajax("problem_set", "get", {
+      params: { id },
+    })
   },
   getProblemList(offset, limit, searchParams) {
     let params = {
@@ -401,11 +402,9 @@ export default {
       },
     })
   },
-  getContestProblemList(contestId, query) {
-    const params = { contest_id: contestId }
-    if (query) params.query = query
+  getContestProblemList(contestId) {
     return ajax("contest/problem", "get", {
-      params: params,
+      params: { contest_id: contestId },
     })
   },
   getContestProblem(problemID, contestID) {
@@ -420,6 +419,12 @@ export default {
   submitCode(data) {
     return ajax("submission", "post", {
       data,
+    })
+  },
+  runSamples(data) {
+    return ajax("sample_run", "post", {
+      data,
+      silentError: true,
     })
   },
   getSubmissionList(offset, limit, params) {

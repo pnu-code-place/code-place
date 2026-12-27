@@ -13,7 +13,7 @@ class ContestRankingWriter:
         self.workbook = None
         self.worksheet = None
         self.data = data
-        self.contest_problems = Problem.objects.filter(contest=self.contest, visible=True).order_by("_id")
+        self.contest_problems = Problem.in_contest_order(self.contest).filter(visible=True)
         self.problem_ids = [item.id for item in self.contest_problems]
         self.__xlsx_style_format = {
             "contest_title": {

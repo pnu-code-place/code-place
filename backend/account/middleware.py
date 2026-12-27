@@ -12,10 +12,11 @@ from django.dispatch import receiver
 from django.utils.timezone import now
 from django.utils.deprecation import MiddlewareMixin
 
+from utils import online
 from utils.api import JSONResponse
 from utils.observability_context import reset_request_id, set_request_id
 from utils.observability_metrics import HTTP_REQUEST_DURATION_SECONDS, HTTP_REQUESTS_TOTAL
-from account.models import User
+from account.models import AdminType, User
 
 request_logger = logging.getLogger("codeplace.request")
 MAX_REQUEST_ID_LENGTH = 128
@@ -156,6 +157,9 @@ class SessionRecordMiddleware(MiddlewareMixin):
             if activity_is_stale:
                 session["last_activity"] = current_time
                 session.modified = True
+                # 실시간 현황의 '지금 접속 중'. 활동 시각 갱신과 같은 주기로만 기록한다
+                if request.user.admin_type == AdminType.REGULAR_USER:
+                    online.record(request.user.id)
 
 
 @receiver(user_logged_in)

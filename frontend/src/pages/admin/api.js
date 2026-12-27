@@ -277,10 +277,8 @@ export default {
       data,
     })
   },
-  checkDuplicateProblemId(data) {
-    return ajax("admin/problem/check_duplicate_id", "post", {
-      data,
-    })
+  getNextProblemDisplayId() {
+    return ajax("admin/problem/next_display_id", "get")
   },
   createProblem(data) {
     return ajax("admin/problem", "post", {
@@ -310,6 +308,31 @@ export default {
     params = utils.filterEmptyValue(params)
     return ajax("admin/problem", "get", {
       params,
+    })
+  },
+  getProblemSetList() {
+    return ajax("admin/problem_set", "get")
+  },
+  getProblemSet(id) {
+    return ajax("admin/problem_set", "get", {
+      params: { id },
+    })
+  },
+  createProblemSet(data) {
+    return ajax("admin/problem_set", "post", { data })
+  },
+  editProblemSet(data) {
+    return ajax("admin/problem_set", "put", { data })
+  },
+  // 공개 여부만 변경
+  changeProblemSetVisible(id, visible) {
+    return ajax("admin/problem_set/visible", "put", {
+      data: { id, visible },
+    })
+  },
+  deleteProblemSet(id) {
+    return ajax("admin/problem_set", "delete", {
+      params: { id },
     })
   },
   getActiveBOJProblemCount() {
@@ -346,6 +369,11 @@ export default {
       data,
     })
   },
+  reorderContestProblems(data) {
+    return ajax("admin/contest/problem/order", "put", {
+      data,
+    })
+  },
   deleteContestProblem(id) {
     return ajax("admin/contest/problem", "delete", {
       params: {
@@ -374,6 +402,9 @@ export default {
   },
   getDashboardInfo() {
     return ajax("admin/dashboard_info", "get")
+  },
+  getRealtimeStatus() {
+    return ajax("admin/realtime_status", "get")
   },
   getAIHintStats(start, end) {
     return ajax("admin/ai_hint_stats", "get", {

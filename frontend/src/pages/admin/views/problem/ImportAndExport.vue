@@ -17,12 +17,6 @@
       >
         <el-table-column type="selection" width="60"> </el-table-column>
         <el-table-column
-          :label="$t('m.ImportAndExport_ID')"
-          width="100"
-          prop="id"
-        >
-        </el-table-column>
-        <el-table-column
           :label="$t('m.ImportAndExport_Display_ID')"
           width="200"
           prop="_id"

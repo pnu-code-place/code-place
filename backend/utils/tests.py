@@ -13,7 +13,9 @@ from utils.observability_context import get_request_id
 from utils.observability_metrics import CodePlaceCollector, record_judge_task_outcome
 from utils import observability_tracing
 from utils.testcase_cache import TestCaseCacheManager
+from utils import online
 from utils.throttling import TokenBucket, failure_count
+from utils.xss_filter import XSSHtml
 from utils.api.tests import APITestCase
 from django.core.files.uploadedfile import SimpleUploadedFile
 
@@ -583,3 +585,47 @@ class ActiveContentUploadTest(TestCase):
         self.assertEqual(len(saved), 1)
         self.assertTrue(saved[0].endswith(".png"))
         self.assertIn('src="x.svg"', result["description"])
+
+
+class OnlineUsersTest(SimpleTestCase):
+    # 2001년 시각을 써서 실제 접속 기록 키와 겹치지 않게 한다
+    BASE = 1_000_000_000
+
+    def setUp(self):
+        base = online.minute_of(self.BASE)
+        for m in range(base - 10, base + 1):
+            cache.delete(online.KEY.format(m))
+
+    def test_counts_distinct_users_per_window(self):
+        online.record(1, self.BASE)
+        online.record(1, self.BASE)
+        online.record(2, self.BASE - 120)
+        online.record(3, self.BASE - 600)
+        m = online.minute_of(self.BASE)
+
+        self.assertEqual(online.count_users([(m - 4, m), (m - 10, m - 5)]), [2, 1])
+
+    def test_record_failure_does_not_raise(self):
+        with patch("utils.online.cache") as broken:
+            broken.pipeline.side_effect = ConnectionError
+            online.record(1, self.BASE)
+
+
+class XSSHtmlTest(SimpleTestCase):
+
+    def clean(self, html):
+        with XSSHtml() as parser:
+            return parser.clean(html)
+
+    def test_keeps_italic_and_script_tags_are_removed(self):
+        self.assertEqual(self.clean("<p>a <i>b</i> <em>c</em></p>"), "<p>a <i>b</i> <em>c</em></p>")
+        self.assertEqual(self.clean("<p><script>alert(1)</script></p>"), "<p>alert(1)</p>")
+
+    def test_removes_event_handler_attributes(self):
+        cleaned = self.clean('<i onclick="alert(1)" onmouseover="alert(2)">x</i>')
+        self.assertNotIn("onclick", cleaned)
+        self.assertNotIn("onmouseover", cleaned)
+        self.assertIn(">x</i>", cleaned)
+
+    def test_keeps_spaces_and_nbsp(self):
+        self.assertEqual(self.clean("<p>&nbsp;&nbsp;a <b>b</b> c</p>"), "<p>\xa0\xa0a <b>b</b> c</p>")

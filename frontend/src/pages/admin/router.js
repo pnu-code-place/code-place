@@ -12,6 +12,8 @@ import {
   Login,
   Problem,
   ProblemList,
+  ProblemSetManagement,
+  ProblemSetList,
   User,
   PruneTestCase,
   HomeBannerManagement,
@@ -20,6 +22,7 @@ import {
   AdminCatalog,
   PopupManagement,
   AIHintStats,
+  RealtimeStatus,
 } from "./views"
 Vue.use(VueRouter)
 
@@ -63,6 +66,11 @@ export default new VueRouter({
           component: Conf,
         },
         {
+          path: "/realtime-status",
+          name: "realtime-status",
+          component: RealtimeStatus,
+        },
+        {
           path: "/ai-hint-stats",
           name: "ai-hint-stats",
           component: AIHintStats,
@@ -96,6 +104,21 @@ export default new VueRouter({
           path: "/problem/create",
           name: "create-problem",
           component: Problem,
+        },
+        {
+          path: "/problem-sets",
+          name: "problem-set-list",
+          component: ProblemSetList,
+        },
+        {
+          path: "/problem-set/create",
+          name: "create-problem-set",
+          component: ProblemSetManagement,
+        },
+        {
+          path: "/problem-set/edit/:problemSetId",
+          name: "edit-problem-set",
+          component: ProblemSetManagement,
         },
         {
           path: "/problem/edit/:problemId",

@@ -16,29 +16,44 @@
       >
         {{ $t("m.Home") }}
       </Menu-item>
-      <Menu-item
-        class="menuItemText"
+      <Dropdown
+        class="ivu-menu-item menuItemText"
         :class="{ 'nav-active': activeMenu === '/problem' }"
-        name="/problem"
         data-menu-key="/problem"
+        trigger="custom"
+        :visible="openDropdown === '/problem'"
+        placement="bottom"
+        @on-click="handleRoute"
+        @mouseenter.native="showDropdown('/problem')"
+        @mouseleave.native="hideDropdown"
       >
-        {{ $t("m.NavProblems") }}
-      </Menu-item>
+        <span class="nav-dropdown-label" @click="handleRoute('/problem')">
+          {{ $t("m.NavProblems") }}
+        </span>
+        <Dropdown-menu class="nav-dropdown-menu" slot="list">
+          <Dropdown-item name="/problem">{{
+            $t("m.Problem_All")
+          }}</Dropdown-item>
+          <Dropdown-item name="/problem-set">{{
+            $t("m.Problem_Set")
+          }}</Dropdown-item>
+        </Dropdown-menu>
+      </Dropdown>
       <Dropdown
         class="ivu-menu-item menuItemText"
         :class="{ 'nav-active': activeMenu === '/community' }"
         data-menu-key="/community"
         trigger="custom"
-        :visible="communityDropdownVisible"
+        :visible="openDropdown === '/community'"
         placement="bottom"
         @on-click="handleRoute"
-        @mouseenter.native="showCommunityDropdown"
-        @mouseleave.native="hideCommunityDropdown"
+        @mouseenter.native="showDropdown('/community')"
+        @mouseleave.native="hideDropdown"
       >
-        <span class="menuItemText_community" @click="handleRoute('/community')">
+        <span class="nav-dropdown-label" @click="handleRoute('/community')">
           {{ $t("m.Community") }}
         </span>
-        <Dropdown-menu class="community-dropdown-menu" slot="list">
+        <Dropdown-menu class="nav-dropdown-menu" slot="list">
           <Dropdown-item name="/community/free">{{
             $t("m.Community_Free")
           }}</Dropdown-item>
@@ -121,7 +136,7 @@
     <button
       class="hamburger-btn"
       @click="mobileMenuOpen = true"
-      aria-label="메뉴 열기"
+      :aria-label="$t('m.Nav_Menu_Open')"
     >
       <span class="hamburger-line" />
       <span class="hamburger-line" />
@@ -143,7 +158,7 @@
           <button
             class="drawer-close-btn"
             @click="mobileMenuOpen = false"
-            aria-label="메뉴 닫기"
+            :aria-label="$t('m.Nav_Menu_Close')"
           >
             <svg
               width="20"
@@ -163,49 +178,59 @@
             class="mobile-nav-item"
             :class="{ active: activeMenu === '/' }"
             @click="mobileNavigate('/')"
-            >홈</a
+            >{{ $t("m.Home") }}</a
           >
           <a
             class="mobile-nav-item"
             :class="{ active: activeMenu === '/problem' }"
             @click="mobileNavigate('/problem')"
-            >문제</a
+            >{{ $t("m.NavProblems") }}</a
           >
+          <div class="mobile-nav-sub">
+            <a class="mobile-nav-subitem" @click="mobileNavigate('/problem')">{{
+              $t("m.Problem_All")
+            }}</a>
+            <a
+              class="mobile-nav-subitem"
+              @click="mobileNavigate('/problem-set')"
+              >{{ $t("m.Problem_Set") }}</a
+            >
+          </div>
           <a
             class="mobile-nav-item"
             :class="{ active: activeMenu === '/community' }"
             @click="mobileNavigate('/community')"
-            >커뮤니티</a
+            >{{ $t("m.Community") }}</a
           >
           <div class="mobile-nav-sub">
             <a
               class="mobile-nav-subitem"
               @click="mobileNavigate('/community/free')"
-              >자유게시판</a
+              >{{ $t("m.Community_Free") }}</a
             >
             <a
               class="mobile-nav-subitem"
               @click="mobileNavigate('/community/question')"
-              >질문게시판</a
+              >{{ $t("m.Community_Question") }}</a
             >
           </div>
           <a
             class="mobile-nav-item"
             :class="{ active: activeMenu === '/contest' }"
             @click="mobileNavigate('/contest')"
-            >대회</a
+            >{{ $t("m.Contests") }}</a
           >
           <a
             class="mobile-nav-item"
             :class="{ active: activeMenu === '/acm-rank' }"
             @click="mobileNavigate('/acm-rank')"
-            >랭킹</a
+            >{{ $t("m.Rank") }}</a
           >
           <a
             class="mobile-nav-item"
             :class="{ active: activeMenu === '/status' }"
             @click="mobileNavigate('/status')"
-            >제출 현황</a
+            >{{ $t("m.NavStatus") }}</a
           >
         </nav>
         <div class="mobile-drawer-footer">
@@ -213,28 +238,32 @@
             <a
               class="mobile-nav-item"
               @click="mobileNavigate(`/user-home/dashboard/${user.username}`)"
-              >마이페이지</a
+              >{{ $t("m.MyHome") }}</a
             >
-            <a class="mobile-nav-item" @click="mobileNavigate('/user-setting')"
-              >설정</a
+            <a
+              class="mobile-nav-item"
+              @click="mobileNavigate('/user-setting')"
+              >{{ $t("m.Settings") }}</a
             >
             <a
               v-if="isAdminRole"
               class="mobile-nav-item"
               @click="mobileNavigate('/admin')"
-              >관리자</a
+              >{{ $t("m.Management") }}</a
             >
-            <a class="mobile-nav-item danger" @click="mobileNavigate('/logout')"
-              >로그아웃</a
+            <a
+              class="mobile-nav-item danger"
+              @click="mobileNavigate('/logout')"
+              >{{ $t("m.Logout") }}</a
             >
           </template>
           <template v-else>
             <div class="mobile-auth-buttons">
               <button class="btn-login" @click="mobileBtnClick('login')">
-                로그인
+                {{ $t("m.Login") }}
               </button>
               <button class="btn-register" @click="mobileBtnClick('register')">
-                회원가입
+                {{ $t("m.Register") }}
               </button>
             </div>
           </template>
@@ -292,9 +321,9 @@ export default {
     })
   },
   beforeDestroy() {
-    if (this.communityDropdownTimer) {
-      clearTimeout(this.communityDropdownTimer)
-      this.communityDropdownTimer = null
+    if (this.dropdownTimer) {
+      clearTimeout(this.dropdownTimer)
+      this.dropdownTimer = null
     }
     window.removeEventListener("scroll", this.handleWindowScroll)
     if (this._headerScrollFrame) {
@@ -305,8 +334,8 @@ export default {
   data() {
     return {
       mobileMenuOpen: false,
-      communityDropdownVisible: false,
-      communityDropdownTimer: null,
+      openDropdown: null,
+      dropdownTimer: null,
       indicator: {
         left: 0,
         width: 0,
@@ -318,21 +347,21 @@ export default {
   },
   methods: {
     ...mapActions(["getProfile", "changeModalStatus"]),
-    showCommunityDropdown() {
-      if (this.communityDropdownTimer) {
-        clearTimeout(this.communityDropdownTimer)
-        this.communityDropdownTimer = null
+    showDropdown(menu) {
+      if (this.dropdownTimer) {
+        clearTimeout(this.dropdownTimer)
+        this.dropdownTimer = null
       }
-      this.communityDropdownVisible = true
+      this.openDropdown = menu
     },
-    hideCommunityDropdown() {
-      if (this.communityDropdownTimer) clearTimeout(this.communityDropdownTimer)
-      this.communityDropdownTimer = setTimeout(() => {
-        this.communityDropdownVisible = false
+    hideDropdown() {
+      if (this.dropdownTimer) clearTimeout(this.dropdownTimer)
+      this.dropdownTimer = setTimeout(() => {
+        this.openDropdown = null
       }, 80)
     },
     handleRoute(route) {
-      this.communityDropdownVisible = false
+      this.openDropdown = null
       if (route && route.indexOf("admin") < 0) {
         if (this.$route.fullPath === route) return
         this.$router.push(route).catch((err) => {
@@ -506,7 +535,9 @@ export default {
     ...mapGetters(["profile"]),
     // 跟随路由变化
     activeMenu() {
-      return "/" + this.$route.path.split("/")[1]
+      const menu = "/" + this.$route.path.split("/")[1]
+      // 문제집(/problem-set)은 '문제' 메뉴에 속한다
+      return menu === "/problem-set" ? "/problem" : menu
     },
     indicatorStyle() {
       return {
@@ -619,9 +650,7 @@ export default {
 
   /deep/ .header-menu.ivu-menu-light.ivu-menu-horizontal .ivu-menu-item,
   /deep/ .header-menu.ivu-menu-light.ivu-menu-horizontal .ivu-dropdown,
-  /deep/
-    .header-menu.ivu-menu-light.ivu-menu-horizontal
-    .menuItemText_community {
+  /deep/ .header-menu.ivu-menu-light.ivu-menu-horizontal .nav-dropdown-label {
     color: rgb(15, 19, 23);
   }
 
@@ -644,11 +673,11 @@ export default {
   /deep/
     .header-menu.ivu-menu-light.ivu-menu-horizontal
     .ivu-dropdown:hover
-    .menuItemText_community,
+    .nav-dropdown-label,
   /deep/
     .header-menu.ivu-menu-light.ivu-menu-horizontal
     .ivu-dropdown.nav-active
-    .menuItemText_community {
+    .nav-dropdown-label {
     color: #5b64ed;
   }
 
@@ -735,11 +764,11 @@ export default {
     opacity: 0.72;
   }
 
-  .menuItemText_community {
+  .nav-dropdown-label {
     cursor: pointer;
   }
 
-  /deep/ .community-dropdown-menu .ivu-dropdown-item {
+  /deep/ .nav-dropdown-menu .ivu-dropdown-item {
     min-width: 132px;
     padding: 8px 16px;
     text-align: left;
@@ -795,25 +824,25 @@ export default {
     top: -9px;
   }
 
-  /deep/ .community-dropdown-menu .ivu-dropdown-item:first-child {
+  /deep/ .nav-dropdown-menu .ivu-dropdown-item:first-child {
     border-radius: 5px 5px 0 0;
   }
 
-  /deep/ .community-dropdown-menu .ivu-dropdown-item:last-child {
+  /deep/ .nav-dropdown-menu .ivu-dropdown-item:last-child {
     border-radius: 0 0 5px 5px;
   }
 
-  /deep/ .community-dropdown-menu .ivu-dropdown-item:hover {
+  /deep/ .nav-dropdown-menu .ivu-dropdown-item:hover {
     color: #5b64ed !important;
     background-color: rgba(15, 19, 23, 0.04) !important;
   }
 
-  /deep/ .community-dropdown-menu .ivu-dropdown-item:first-child:hover {
+  /deep/ .nav-dropdown-menu .ivu-dropdown-item:first-child:hover {
     margin-top: -4px;
     padding-top: 12px;
   }
 
-  /deep/ .community-dropdown-menu .ivu-dropdown-item:last-child:hover {
+  /deep/ .nav-dropdown-menu .ivu-dropdown-item:last-child:hover {
     margin-bottom: -4px;
     padding-bottom: 12px;
   }
