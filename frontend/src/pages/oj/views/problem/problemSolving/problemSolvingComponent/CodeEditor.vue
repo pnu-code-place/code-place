@@ -45,7 +45,12 @@ import "codemirror/addon/fold/foldgutter.js"
 import "codemirror/addon/fold/brace-fold.js"
 import "codemirror/addon/fold/indent-fold.js"
 import "codemirror/addon/edit/closebrackets.js"
+// 주석 처리 단축키(Ctrl+/)
+import "codemirror/addon/comment/comment.js"
 import { mapGetters } from "vuex"
+
+// VS Code처럼 선택한 줄들을 들여쓰기 위치에 맞춰 주석 처리하거나 해제한다
+const toggleComment = (cm) => cm.toggleComment({ indent: true })
 
 export default {
   name: "CodeEditor",
@@ -96,6 +101,9 @@ export default {
         // 여러 라인을 동시에 탭할때 인덴트 함
         extraKeys: {
           Tab: "indentMore",
+          "Shift-Tab": "indentLess",
+          "Ctrl-/": toggleComment,
+          "Cmd-/": toggleComment,
         },
         foldGutter: true,
         smartIndent: true,
