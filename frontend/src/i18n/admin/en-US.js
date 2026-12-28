@@ -58,6 +58,10 @@ export const m = {
   ProblemSet_Preview_Title: "문제 미리보기",
   ProblemSet_Missing_Numbers: "없는 문제 번호입니다: {numbers}",
   ProblemSet_Title_Required: "제목을 입력해 주세요.",
+  ProblemSet_Unsaved_Title: "저장하지 않은 변경",
+  ProblemSet_Unsaved_Content:
+    "문제집에 저장하지 않은 변경 사항이 있습니다. 이동하면 사라집니다. 문제 수정 화면으로 이동할까요?",
+  ProblemSet_Unsaved_Confirm: "이동",
   Export_Import_Problem: "문제 내보내기/가져오기",
   Contest: "대회",
   Contest_List: "대회 목록",
