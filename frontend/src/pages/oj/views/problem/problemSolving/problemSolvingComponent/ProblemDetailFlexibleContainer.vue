@@ -174,6 +174,18 @@
             </div>
           </div>
         </div>
+        <div v-if="problem.hint">
+          <p class="title">{{ $t("m.Hint") }}</p>
+          <section class="hintCard">
+            <div
+              class="hintContent"
+              v-html="problem.hint"
+              v-katex
+              v-highlight-code
+              :id="`problem-hint-${problem._id}`"
+            ></div>
+          </section>
+        </div>
         <p class="title" style="text-decoration: none">제약사항</p>
         <div class="constraintList">
           <div
@@ -206,18 +218,6 @@
               </span>
             </div>
           </div>
-        </div>
-        <div v-if="problem.hint">
-          <p class="title">{{ $t("m.Hint") }}</p>
-          <section class="hintCard">
-            <div
-              class="hintContent"
-              v-html="problem.hint"
-              v-katex
-              v-highlight-code
-              :id="`problem-hint-${problem._id}`"
-            ></div>
-          </section>
         </div>
 
         <template v-if="!contestID">
@@ -583,6 +583,7 @@ export default defineComponent({
       &-output {
         width: 100%;
         flex: 1 1 auto;
+        min-width: 0;
         display: flex;
         flex-direction: column;
         margin-right: 5%;
