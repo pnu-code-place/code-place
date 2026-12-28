@@ -45,24 +45,12 @@ import "codemirror/addon/fold/foldgutter.js"
 import "codemirror/addon/fold/brace-fold.js"
 import "codemirror/addon/fold/indent-fold.js"
 import "codemirror/addon/edit/closebrackets.js"
-// VS Code와 비슷한 단축키. VS Code 기본 단축키 상당수가 Sublime에서 왔다
+// 주석 처리 단축키(Ctrl+/)
 import "codemirror/addon/comment/comment.js"
-import "codemirror/keymap/sublime.js"
 import { mapGetters } from "vuex"
 
-// VS Code의 Shift+Alt+↑: 줄을 복사하고 커서는 위쪽 줄에 둔다
-function copyLineUp(cm) {
-  const cursorOnly = !cm.somethingSelected()
-  cm.execCommand("duplicateLine")
-  if (cursorOnly) {
-    cm.setSelections(
-      cm.listSelections().map((r) => ({
-        anchor: { line: r.anchor.line - 1, ch: r.anchor.ch },
-        head: { line: r.head.line - 1, ch: r.head.ch },
-      })),
-    )
-  }
-}
+// VS Code처럼 선택한 줄들을 들여쓰기 위치에 맞춰 주석 처리하거나 해제한다
+const toggleComment = (cm) => cm.toggleComment({ indent: true })
 
 export default {
   name: "CodeEditor",
@@ -111,18 +99,11 @@ export default {
         // 인덴트 사이즈
         indentUnit: 4,
         // 여러 라인을 동시에 탭할때 인덴트 함
-        keyMap: "sublime",
-        // Sublime과 VS Code가 다른 키만 VS Code 쪽으로 맞춘다
         extraKeys: {
           Tab: "indentMore",
           "Shift-Tab": "indentLess",
-          "Alt-Up": "swapLineUp",
-          "Alt-Down": "swapLineDown",
-          "Shift-Alt-Up": copyLineUp,
-          "Shift-Alt-Down": "duplicateLine",
-          "Shift-Cmd-K": "deleteLine",
-          "Cmd-Alt-Up": "addCursorToPrevLine",
-          "Cmd-Alt-Down": "addCursorToNextLine",
+          "Ctrl-/": toggleComment,
+          "Cmd-/": toggleComment,
         },
         foldGutter: true,
         smartIndent: true,
