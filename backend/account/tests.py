@@ -126,6 +126,37 @@ class SessionRecordMiddlewareTest(SimpleTestCase):
         self.assertTrue(self.request.session.modified)
         self.request.session.save.assert_not_called()
 
+    @mock.patch("account.middleware.online.record")
+    def test_stale_activity_records_online_student(self, record):
+        self.request.user = mock.Mock(is_authenticated=True, id=7, admin_type=AdminType.REGULAR_USER)
+        self.request.session = self.make_session()
+
+        self.middleware.process_request(self.request)
+
+        record.assert_called_once_with(7)
+
+    @mock.patch("account.middleware.online.record")
+    def test_admin_activity_is_not_recorded_online(self, record):
+        self.request.user = mock.Mock(is_authenticated=True, id=1, admin_type=AdminType.SUPER_ADMIN)
+        self.request.session = self.make_session()
+
+        self.middleware.process_request(self.request)
+
+        record.assert_not_called()
+
+    @mock.patch("account.middleware.now")
+    @mock.patch("account.middleware.online.record")
+    def test_recent_activity_is_not_recorded_online_again(self, record, current_time):
+        last_activity = now()
+        current_time.return_value = last_activity + timedelta(seconds=30)
+        self.request.user = mock.Mock(is_authenticated=True, id=7, admin_type=AdminType.REGULAR_USER)
+        self.request.session = self.make_session({DURABLE_SESSION_MARKER: True, "user_agent": "test-agent",
+                                                  "ip": "127.0.0.1", "last_activity": last_activity})
+
+        self.middleware.process_request(self.request)
+
+        record.assert_not_called()
+
     @mock.patch("account.middleware.now")
     def test_recent_activity_does_not_write_session_on_every_poll(self, current_time):
         last_activity = now()

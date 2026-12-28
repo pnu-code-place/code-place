@@ -28,6 +28,36 @@ export const m = {
   Problem: "문제",
   Problem_List: "문제 목록",
   Create_Problem: "문제 생성",
+  ProblemSet_List: "문제집 목록",
+  Create_ProblemSet: "문제집 생성",
+  ProblemSet_Edit: "문제집 수정",
+  ProblemSet_Empty: "등록된 문제집이 없습니다.",
+  ProblemSet_Name: "문제집명",
+  ProblemSet_Problem_Count: "문제 수",
+  ProblemSet_Inactive_Count: "(비활성 {count})",
+  ProblemSet_Delete_Title: "문제집 삭제",
+  ProblemSet_Delete_Content:
+    '"{title}" 문제집을 삭제할까요? 문제는 삭제되지 않습니다.',
+  ProblemSet_Delete_Confirm: "삭제",
+  ProblemSet_Cancel: "취소",
+  ProblemSet_Description: "설명",
+  ProblemSet_Add_Problem: "문제 추가",
+  ProblemSet_Number_Placeholder:
+    "문제 번호 여러 개 입력 (예: 1-10, 15 → 1~10번과 15번)",
+  ProblemSet_Search_Placeholder: "제목이나 번호로 검색해서 하나씩 추가",
+  ProblemSet_Selected_Count: "담은 문제 {count}개",
+  ProblemSet_Selected_Empty: "담은 문제가 없습니다.",
+  ProblemSet_Drag_Hint: "끌어서 순서 변경",
+  ProblemSet_Order: "순서",
+  ProblemSet_Number: "번호",
+  ProblemSet_Private: "비공개",
+  ProblemSet_Active: "활성화",
+  ProblemSet_Preview: "미리보기",
+  ProblemSet_Remove: "빼기",
+  ProblemSet_Save_Edit: "수정 저장",
+  ProblemSet_Preview_Title: "문제 미리보기",
+  ProblemSet_Missing_Numbers: "없는 문제 번호입니다: {numbers}",
+  ProblemSet_Title_Required: "제목을 입력해 주세요.",
   Export_Import_Problem: "문제 내보내기/가져오기",
   Contest: "대회",
   Contest_List: "대회 목록",
@@ -180,7 +210,8 @@ export const m = {
   // Problem.vue
   Question_Creation: "문제 생성",
   Display_ID: "문제 번호",
-  Check_ID_Duplication: "중복 확인",
+  Display_ID_Auto: "자동 부여",
+  Display_ID_Next: "{id} (예정)",
   Title: "제목",
   Question_Title: "문제 제목",
   Description: "문제 설명",
@@ -232,7 +263,6 @@ export const m = {
   Contest_Problem_List: "대회 문제 목록",
 
   // AddPublicProblem.vue
-  AddProblem_Table_ID: "ID",
   AddProblem_Table_DisplayId: "문제 번호",
   AddProblem_Table_Title: "문제명",
   AddProblem_Table_Option: "옵션",
@@ -242,7 +272,6 @@ export const m = {
   Import_Successfully: "문제를 성공적으로 가져왔습니다.",
 
   // ImportAndExport.vue
-  ImportAndExport_ID: "ID",
   ImportAndExport_Display_ID: "문제 번호",
   ImportAndExport_Title: "문제명",
   ImportAndExport_Author: "작성자",
@@ -252,7 +281,8 @@ export const m = {
   ImportAndExport_Import_FPS: "FPS 문제 가져오기 (beta)",
 
   // ProblemList.vue
-  ProblemList_ID: "ID",
+  ProblemList_Contest_Order: "순서",
+  ProblemList_Contest_Label: "대회 번호",
   ProblemList_Title: "문제명",
   ProblemList_Author: "작성자",
   ProblemList_Create_Time: "생성일",
@@ -262,8 +292,14 @@ export const m = {
   ProblemList_Delete_Problem_Title: "문제 삭제",
   ProblemList_Delete_Problem_Content:
     "이 문제를 삭제하겠습니까? 문제와 관련된 모든 제출물도 삭제됩니다.",
+  ProblemList_Reorder_Title: "진행 중인 대회",
+  ProblemList_Reorder_Content:
+    "대회가 진행 중입니다. 순서를 바꾸면 학생에게 보이는 문제 번호(A, B, C)도 바뀝니다. 계속할까요?",
   ProblemList_Visible_Problem_Title: "확인",
-  ProblemList_Visible_Problem_Content: "공개할 문제의 번호를 입력해주세요.",
+  ProblemList_Visible_Problem_Content:
+    "이 문제를 일반 문제로 복사합니다. 번호는 자동으로 부여되고, 숨김 상태로 만들어집니다.",
+  ProblemList_Visible_Problem_Done:
+    "일반 문제로 복사했습니다. 일반 문제 목록에서 공개 여부를 설정해주세요.",
 
   // Contest.vue
   CreateContent: "대회 생성",
@@ -288,6 +324,7 @@ export const m = {
   AIAssistant_Chat_Limit_Required: "문제당 질문 횟수를 입력해 주세요.",
   AIAssistant_Mode_Stage_Desc: "학생이 버튼을 눌러 단계별 힌트를 받습니다.",
   AIAssistant_Mode_Chat_Desc: "학생이 궁금한 점을 직접 질문합니다.",
+  Sample_Run_allow: "예제 실행 기능 허용",
 
   // ContestList.vue
   Contest_List_Page_Title: "대회 목록",
@@ -455,4 +492,68 @@ export const m = {
   AI_Hint_Question: "질문",
   AI_Hint_Language: "사용 언어",
   AI_Hint_Empty: "기간 안에 기록이 없어요.",
+  // RealtimeStatus.vue
+  Status_Group: "현황",
+  Realtime_Status: "실시간 현황",
+  Realtime_Updated_At: "{time} 기준 (15초 주기 갱신)",
+  Realtime_Paused: "탭이 비활성 상태여서 갱신을 일시 중지했습니다.",
+  Realtime_Failed:
+    "갱신에 실패했습니다. 마지막으로 수신한 데이터를 표시합니다.",
+  Realtime_Online: "현재 접속 학생",
+  Realtime_Online_Sub: "금일 로그인 {logins}명, 신규 가입 {signups}명",
+  Realtime_Submissions: "제출 수",
+  Realtime_Submissions_Sub: "제출 학생 {users}명",
+  Realtime_Accept_Rate: "정답률",
+  Realtime_Accept_Rate_Sub: "채점 완료 {done}건 중 정답 {accepted}건",
+  Realtime_Judge_Time: "채점 소요 시간",
+  Realtime_Judge_Time_Sub: "중앙값, 최댓값 {max}",
+  Realtime_Judge_Slow: "채점 지연 (중앙값 {seconds})",
+  Realtime_Level_Warning: "주의",
+  Realtime_Level_Danger: "위험",
+  Realtime_Detail_Range: "최근 {timeline}분, {bucket}분 단위",
+  Realtime_Seconds_Unit: "초",
+  Realtime_AI_Questions: "AI 질문 수",
+  Realtime_AI_Questions_Sub:
+    "질문 학생 {users}명, 일반 {practice}건, 대회 {contest}건",
+  Realtime_Trend_Caption:
+    "제출 수, 정답률, 채점 소요 시간, AI 질문 수는 최근 {recent}분, 현재 접속 학생은 최근 {online}분 기준입니다. 그래프는 최근 {timeline}분의 {bucket}분 단위 추이입니다. 카드를 누르면 큰 그래프로 볼 수 있습니다.",
+  Realtime_Trend_Tip: "{time}부터 {minutes}분",
+  Realtime_All_Normal: "채점 정상",
+  Realtime_Waiting: "채점 대기 {count}건",
+  Realtime_Judge_Down: "채점 서버 응답 없음 {count}대",
+  Realtime_Stuck: "오답 상위 문제 (최근 {minutes}분)",
+  Realtime_Problem: "문제",
+  Realtime_Wrong_Of_Total: "오답 / 제출",
+  Realtime_Users: "제출 학생",
+  Realtime_AI: "AI 질문",
+  Realtime_Results: "채점 결과 분포 (최근 {minutes}분)",
+  Realtime_Contests: "진행 중인 대회",
+  Realtime_Contest_Row:
+    "{end} 종료 예정, 최근 {minutes}분 제출 {submissions}건, 참가 학생 {users}명",
+  Realtime_Judge_Servers: "채점 서버",
+  Realtime_Judge_Summary:
+    "정상 {normal}대 / 전체 {total}대, 처리 중 작업 {tasks}건",
+  Realtime_Judge_Detail: "상세 보기",
+  Realtime_More: "상세",
+  Realtime_Empty: "최근 기록이 없습니다.",
+  Realtime_Alert: "경보: {name}",
+  Realtime_Alert_More: "경보 {count}종 더 있음",
+  Realtime_Alerts_Unreachable:
+    "경보 시스템(Alertmanager)에 연결할 수 없습니다.",
+  Realtime_Infra: "인프라",
+  Realtime_Infra_Grafana: "Grafana 상세 보기",
+  Realtime_Infra_Not_In_Cluster:
+    "클러스터 외부 환경에서는 인프라 상태를 표시하지 않습니다.",
+  Realtime_Infra_Unreachable:
+    "모니터링 시스템(Prometheus)에 연결할 수 없습니다.",
+  Realtime_Infra_Services: "워크로드 (Ready / Replicas)",
+  Realtime_Infra_Restarts: "최근 1시간 재시작 {count}회",
+  Realtime_Infra_Nodes: "노드 리소스 사용률",
+  Realtime_Infra_CPU: "CPU",
+  Realtime_Infra_Memory: "메모리",
+  Realtime_Infra_Disk: "디스크",
+  Realtime_Infra_Storage: "스토리지 (PVC 사용률)",
+  Realtime_Infra_DB_Size: "DB 크기",
+  Realtime_Infra_Redis: "Redis 메모리 (사용 / 한도)",
+  Realtime_Infra_No_Limit: "한도 없음",
 }

@@ -244,7 +244,9 @@ export const PROBLEM_PERMISSION = {
 export const STORAGE_KEY = {
   AUTHED: "authed",
   PROBLEM_CODE: "problemCode",
+  LAST_CODE_LANGUAGE: "lastCodeLanguage",
   languages: "languages",
+  GA4_EXCLUDED: "ga4Excluded",
 }
 
 // NOTE: 기본적으로 백엔드에서 user profile을 생성할 때 default avatar가
@@ -396,11 +398,12 @@ export function getAwardImageSrc(rank) {
   return AwardImageSrc[rank]
 }
 
-export function buildProblemCodeKey(problemID, contestID = null) {
-  if (contestID) {
-    return `${STORAGE_KEY.PROBLEM_CODE}_${contestID}_${problemID}`
-  }
-  return `${STORAGE_KEY.PROBLEM_CODE}_NaN_${problemID}`
+export function buildProblemCodeKey(problemPk) {
+  return `${STORAGE_KEY.PROBLEM_CODE}_id_${problemPk}`
+}
+
+export function buildLegacyProblemCodeKey(legacyId, contestID = null) {
+  return `${STORAGE_KEY.PROBLEM_CODE}_${contestID || "NaN"}_${legacyId}`
 }
 
 export const PRIVACY_POLICY_URL =

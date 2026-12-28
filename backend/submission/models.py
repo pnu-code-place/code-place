@@ -64,6 +64,10 @@ class Submission(models.Model):
                 condition=models.Q(result=JudgeStatus.ACCEPTED, contest__isnull=True),
                 name="submission_user_accepted_idx",
             ),
+            # 채점 현황 최신순 목록과 오늘 제출 수처럼 제출 시각으로 정렬하거나 범위를 자르는 조회용
+            models.Index(fields=["create_time"], name="submission_create_time_idx"),
+            # 대회 채점 현황 최신순용. create_time 인덱스만 있으면 오래된 대회에서 최근 제출을 다 거슬러 읽는다
+            models.Index(fields=["contest", "create_time"], name="submission_contest_time_idx"),
         ]
 
     def __str__(self):

@@ -12,6 +12,7 @@
           :id="`code-language-${problem._id}`"
           :aria-expanded="String(languageMenuOpen)"
           :aria-label="$t('m.Code_Editor_Language_Select')"
+          :disabled="!language"
           @click="languageMenuOpen = !languageMenuOpen"
         >
           <span>{{ language }}</span>
@@ -38,6 +39,7 @@
         :compact="compactLevel >= 2"
         @open-ai="$emit('open-ai')"
       />
+      <RunBtn :isRunning="isRunning" @create-run="$emit('create-run')" />
       <SubmissionBtn
         :isSubmitting="isSubmitting"
         @create-submission="$emit('create-submission')"
@@ -58,6 +60,7 @@ import { defineComponent } from "vue"
 import SubmissionStatus from "./SubmissionStatus.vue"
 import SubmissionBtn from "./SubmissionBtn.vue"
 import AIAssistantBtn from "./AIAssistantBtn.vue"
+import RunBtn from "./RunBtn.vue"
 
 // 헤더 너비(px)에 따라 단계적으로 줄임
 // 1: "코드 작성" 글자 숨김, 2: AI 조교·제출결과 아이콘만, 3: 제목 아이콘까지 숨김
@@ -79,11 +82,13 @@ export default defineComponent({
       type: Boolean,
       default: false,
     },
+    isRunning: Boolean,
   },
   components: {
     SubmissionBtn,
     SubmissionStatus,
     AIAssistantBtn,
+    RunBtn,
   },
   data() {
     return {
@@ -162,14 +167,14 @@ export default defineComponent({
 .container-header {
   display: flex;
   justify-content: space-between;
-  height: 50px;
+  height: calc(var(--ps-header-height) - var(--ps-panel-gap));
   width: 100%;
   align-items: center;
   border: 1px solid var(--border-color);
   padding-right: 10px;
   padding-left: 20px;
   border-radius: 7px;
-  margin-bottom: 10px;
+  margin-bottom: var(--ps-panel-gap);
   background-color: var(--ps-content-color);
 
   .header-title {
@@ -180,8 +185,8 @@ export default defineComponent({
 
   .header-title span {
     margin-left: 10px;
-    font-size: medium;
-    font-weight: bold;
+    font-size: var(--ps-header-title-size);
+    font-weight: var(--ps-header-title-weight);
     white-space: nowrap;
   }
 
@@ -260,9 +265,14 @@ export default defineComponent({
   }
 }
 
-.language-trigger:hover {
+.language-trigger:not(:disabled):hover {
   border-color: var(--custom-btn-hover-color);
   background: var(--header-btn-color);
+}
+
+.language-trigger:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 .language-menu {

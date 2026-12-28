@@ -10,24 +10,13 @@
       <div class="detailCard" :inert="saving">
         <div class="header-input-container">
           <div class="header-question-id">
-            <!-- 문제 번호 글자 -->
-            <label class="custom-label"
-              ><span class="required-asterisk">*</span
-              >{{ $t("m.Display_ID") }}</label
-            >
-            <!-- 문제 번호 input 칸 -->
+            <label class="custom-label">{{ $t("m.Display_ID") }}</label>
             <el-input
               class="id_input"
-              v-model="problem._id"
-              :placeholder="$t('m.Display_ID')"
+              :value="problem._id"
+              :placeholder="displayIdPlaceholder"
+              disabled
             />
-            <!-- 중복확인 버튼 -->
-            <button
-              class="duplicate-check-btn"
-              @click="checkDuplicateProblemId"
-            >
-              {{ $t("m.Check_ID_Duplication") }}
-            </button>
           </div>
           <div class="header-title">
             <!-- 문제 제목 글자 -->
@@ -637,6 +626,10 @@ import { FIELD_MAP } from "../../../../utils/constants"
 export default {
   name: "AdminProblemPage",
   computed: {
+    displayIdPlaceholder() {
+      if (this.nextDisplayId == null) return this.$t("m.Display_ID_Auto")
+      return this.$t("m.Display_ID_Next", { id: this.nextDisplayId })
+    },
     FIELD_MAP() {
       return FIELD_MAP
     },
@@ -678,6 +671,7 @@ export default {
       spjMode: "",
       disableRuleType: false,
       routeName: "",
+      nextDisplayId: null,
       error: {
         tags: "",
         spj: "",
@@ -695,10 +689,15 @@ export default {
       this.mode = "edit"
     } else {
       this.mode = "add"
+      api
+        .getNextProblemDisplayId()
+        .then((res) => {
+          this.nextDisplayId = res.data.data
+        })
+        .catch(() => {})
     }
     api.getLanguages().then((res) => {
       this.problem = this.reProblem = {
-        _id: "",
         title: "",
         description: "",
         input_description: "",
@@ -903,29 +902,6 @@ export default {
     },
     uploadFailed() {
       this.$error("Upload failed")
-    },
-    checkDuplicateProblemId() {
-      let editStatus = false
-      this.$route.path.split("/").map((value) => {
-        if (value === "edit") {
-          editStatus = true
-        }
-      })
-
-      if (!this.problem._id) {
-        this.$error("Problem ID is required")
-        return
-      }
-      let data = {
-        _id: this.problem._id,
-        edit_status: editStatus,
-        problem_id: this.problem.id,
-      }
-
-      api
-        .checkDuplicateProblemId(data)
-        .then((res) => {})
-        .catch(() => {})
     },
     compileSPJ() {
       let data = {
@@ -2194,35 +2170,6 @@ export default {
   max-width: 80%;
   overflow-x: scroll;
 }
-
-.duplicate-check-btn {
-  margin-top: 2px;
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 10px;
-  height: 28px;
-  box-sizing: border-box;
-  font-size: 12px;
-  font-weight: 500;
-  border-radius: 4px;
-  cursor: pointer;
-  white-space: nowrap;
-  background: #ffffff;
-  color: #409eff;
-  border: 1px solid #409eff;
-  transition: all 0.2s ease;
-
-  &:hover {
-    background: #ecf5ff;
-    border-color: #66b1ff;
-    color: #66b1ff;
-  }
-
-  &:active {
-    background: #d9ecff;
-  }
-}
-
 .difficulty-row {
   display: flex;
   align-items: center;

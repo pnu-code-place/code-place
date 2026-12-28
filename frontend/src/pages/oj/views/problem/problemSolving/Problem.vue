@@ -188,7 +188,7 @@
                 <button
                   class="ask-nudge-close"
                   :aria-label="$t('m.Problem_Ask_Nudge_Close')"
-                  @click="closeAskNudge"
+                  @click="showAskNudge = false"
                 >
                   ✕
                 </button>
@@ -236,6 +236,7 @@
             @change-language="changeLanguage"
             @open-ai="toggleAIAssistant"
             :aiVisible="aiAssistantVisible"
+            @create-run="runCode"
             :problem="problem"
             :language.sync="language"
             :statusVisible="statusVisible"
@@ -243,6 +244,7 @@
             :result="result"
             :submissionId="submissionId"
             :isSubmitting="submitting"
+            :isRunning="runStatus === 'running'"
           />
           <div class="code-editor-area">
             <CodeEditor
@@ -257,6 +259,13 @@
             />
             <StickyLnCol :cursorPos="cursorPos" />
           </div>
+          <BottomDrag
+            ref="bottomDrag"
+            result-only
+            :problemID="problemID"
+            :runStatus="runStatus"
+            :runResult="runResult"
+          />
         </div>
       </pane>
       <pane
@@ -289,8 +298,13 @@ import {
   JUDGE_STATUS,
   CONTEST_STATUS,
   buildProblemCodeKey,
+  buildLegacyProblemCodeKey,
 } from "@/utils/constants"
-import api from "@oj/api"
+import {
+  pickInitialCodeLanguage,
+  rememberCodeLanguage,
+} from "@/utils/codeLanguage"
+import api, { translateApiMessage } from "@oj/api"
 import { Pane, Splitpanes } from "splitpanes"
 import "splitpanes/dist/splitpanes.css"
 import { DIFFICULTY_MAP, FIELD_MAP } from "../../../../../utils/constants"
@@ -301,6 +315,7 @@ import CodeEditor from "./problemSolvingComponent/CodeEditor.vue"
 import SubmissionList from "./problemSolvingComponent/SubmissionList.vue"
 import ProblemCommunity from "./problemSolvingComponent/ProblemCommunity.vue"
 import AIAssistantDrawer from "./problemSolvingComponent/AIAssistantDrawer.vue"
+import BottomDrag from "./problemSolvingComponent/BottomDrag.vue"
 import ContestProblemNavigator from "./problemSolvingComponent/ContestProblemNavigator.vue"
 
 // 패널 기본 비율(%): 문제 36 / 코드 36 / AI 28
@@ -327,6 +342,7 @@ export default {
     Splitpanes,
     Pane,
     AIAssistantDrawer,
+    BottomDrag,
   },
   mixins: [FormMixin],
   data() {
@@ -345,13 +361,16 @@ export default {
       problemID: "",
       aiAssistantVisible: false,
       codeInputTracked: false,
+      languageAutoPicked: false,
       paneSizes: [DEFAULT_LEFT_PANE_SIZE, 100 - DEFAULT_LEFT_PANE_SIZE],
       lastLeftPaneSize: DEFAULT_LEFT_PANE_SIZE,
       lastAiPaneSize: DEFAULT_AI_PANE_SIZE,
       problemPaneCollapsed: false,
       submitting: false,
+      runStatus: "idle",
+      runResult: {},
       code: "",
-      language: "C++",
+      language: "",
       codePerLanguage: {},
       languages: {
         type: Array,
@@ -439,6 +458,8 @@ export default {
     window.addEventListener("resize", this.handlePaneWindowResize)
     window.addEventListener("keydown", this.handleSettingsKeydown)
     document.addEventListener("click", this.handleSettingsOutsideClick)
+    this.scrollbarTimers = new WeakMap()
+    this.$el.addEventListener("scroll", this.revealScrollbar, true)
     this.isInitialized = true
     this.$nextTick(() => {
       this.initSplitpanesCustomLogic()
@@ -456,9 +477,23 @@ export default {
     window.removeEventListener("resize", this.handlePaneWindowResize)
     window.removeEventListener("keydown", this.handleSettingsKeydown)
     document.removeEventListener("click", this.handleSettingsOutsideClick)
+    this.$el.removeEventListener("scroll", this.revealScrollbar, true)
+    this.resetSampleRun()
     this.removeBeforeUnload()
   },
   methods: {
+    revealScrollbar(event) {
+      const el = event.target
+      if (!(el instanceof Element)) {
+        return
+      }
+      el.classList.add("is-scrolling")
+      clearTimeout(this.scrollbarTimers.get(el))
+      this.scrollbarTimers.set(
+        el,
+        setTimeout(() => el.classList.remove("is-scrolling"), 800),
+      )
+    },
     ...mapActions([
       "changeDomTitle",
       "changeProblemSolvingTheme",
@@ -487,7 +522,9 @@ export default {
     },
     resetProblemState() {
       this.codeInputTracked = false
+      this.languageAutoPicked = false
       this.clearSubmissionRefresh()
+      this.resetSampleRun()
       this.statusVisible = false
       this.captchaRequired = false
       this.graphVisible = false
@@ -496,7 +533,7 @@ export default {
       this.captchaSrc = ""
       this.submitting = false
       this.code = ""
-      this.language = "C++"
+      this.language = ""
       this.codePerLanguage = {}
       this.submissionId = ""
       this.submitted = false
@@ -692,16 +729,10 @@ export default {
         sp.updatePaneComponents()
       }
     },
-    // 대회 문제면 contest_id를 붙여 GA4 이벤트 전송
-    track(name, params = {}) {
-      trackEvent(name, {
-        problem_id: this.problemID,
-        ...(this.isContestProblem ? { contest_id: String(this.contestID) } : {}),
-        ...params,
-      })
-    },
     openAIAssistant() {
-      this.track("ai_assistant_open")
+      if (!this.isContestProblem) {
+        trackEvent("ai_assistant_open", { problem_id: this.problemID })
+      }
       this.syncLastPaneSizes()
       this.aiAssistantVisible = true
       this.paneSizes = this.computePaneSizes()
@@ -713,7 +744,6 @@ export default {
       })
     },
     closeAIAssistant() {
-      this.track("ai_assistant_close")
       this.syncLastPaneSizes()
       this.aiAssistantVisible = false
       this.paneSizes = this.computePaneSizes()
@@ -799,28 +829,75 @@ export default {
         this.refreshStatus = null
       }
     },
-    saveCurrentCode(problemID = this.problemID, contestID = this.contestID) {
-      if (!problemID) {
+    waitForProfile() {
+      if (this.$store.state.user.profileResolved) {
+        return Promise.resolve()
+      }
+      return new Promise((resolve) => {
+        const done = () => {
+          clearTimeout(timer)
+          unwatch()
+          resolve()
+        }
+        const timer = setTimeout(done, 3000)
+        const unwatch = this.$watch(
+          () => this.$store.state.user.profileResolved,
+          (resolved) => resolved && done(),
+        )
+      })
+    },
+    isUntouchedCode(problem, language, code) {
+      const template = (problem.template && problem.template[language]) || ""
+      return !code || !code.trim() || code === template
+    },
+    saveCurrentCode() {
+      if (!this.problem.id) {
         return
       }
-      storage.set(buildProblemCodeKey(problemID, contestID), {
+      const key = buildProblemCodeKey(this.problem.id)
+      if (this.isUntouchedCode(this.problem, this.language, this.code)) {
+        storage.remove(key)
+        return
+      }
+      storage.set(key, {
         code: this.code,
         language: this.language,
       })
     },
-    restoreCurrentCode() {
-      const problemCode = storage.get(
-        buildProblemCodeKey(this.problemID, this.contestID),
-      )
+    restoreCurrentCode(problem) {
+      const key = buildProblemCodeKey(problem.id)
+      let problemCode = storage.get(key)
+      if (!problemCode && problem.legacy_id) {
+        const legacyKey = buildLegacyProblemCodeKey(
+          problem.legacy_id,
+          this.contestID,
+        )
+        problemCode = storage.get(legacyKey)
+        if (problemCode) {
+          storage.set(key, problemCode)
+          storage.remove(legacyKey)
+        }
+      }
       if (!problemCode) {
+        return false
+      }
+      if (
+        this.isUntouchedCode(problem, problemCode.language, problemCode.code)
+      ) {
+        storage.remove(key)
         return false
       }
       this.language = problemCode.language
       this.code = problemCode.code
+      this.languageAutoPicked = false
       return true
     },
     applyProblemTemplate() {
-      this.language = this.problem.languages[0] || "C++"
+      this.language = pickInitialCodeLanguage(
+        this.problem.languages,
+        this.profile,
+      )
+      this.languageAutoPicked = true
       let template = this.problem.template
       if (template && template[this.language]) {
         this.code = template[this.language]
@@ -867,7 +944,6 @@ export default {
         this.problemLoading = true
       }
 
-      const hasStoredCode = restoreCode && this.restoreCurrentCode()
       this.loadContestProblemNavigation(forceLoadNavigation).catch(() => {})
       const requestSeq = ++this.problemRequestSeq
 
@@ -901,8 +977,18 @@ export default {
           problem.languages = problem.languages.sort()
           this.problem = problem
 
-          if (restoreCode && !hasStoredCode) {
-            this.applyProblemTemplate()
+          if (restoreCode && !this.restoreCurrentCode(problem)) {
+            this.waitForProfile().then(() => {
+              if (requestSeq !== this.problemRequestSeq || this.language) {
+                return
+              }
+              const typedCode = this.code
+              this.applyProblemTemplate()
+              if (typedCode) {
+                this.code = typedCode
+                this.languageAutoPicked = false
+              }
+            })
           }
         },
         (error) => {
@@ -932,7 +1018,7 @@ export default {
     unLoadEvent: function (event) {
       if (this.isLeaveSite || this.problemError.visible) return
 
-      this.saveCurrentCode(this.problemID || this.problem._id, this.contestID)
+      this.saveCurrentCode()
 
       event.preventDefault()
       event.returnValue = ""
@@ -955,6 +1041,8 @@ export default {
       }
 
       this.language = newLang
+      this.languageAutoPicked = false
+      rememberCodeLanguage(this.profile.user && this.profile.user.id, newLang)
       this.$refs.myCm.onLangChange(newLang)
     },
     openSettingsModal(event = {}) {
@@ -1063,12 +1151,7 @@ export default {
     check() {
       alert(this.code)
     },
-    closeAskNudge() {
-      this.track("ask_nudge_close")
-      this.showAskNudge = false
-    },
     goAsk() {
-      this.track("ask_nudge_click")
       this.leftPainActiveTab = "community"
       this.showAskNudge = false
     },
@@ -1131,8 +1214,6 @@ export default {
         // 如果之前的提交状态检查还没有停止,则停止,否则将会失去timeout的引用造成无限请求
         clearTimeout(this.refreshStatus)
       }
-      // 채점 중 다른 문제로 이동해도 제출한 문제로 기록
-      const submittedProblemId = this.problemID
       const checkStatus = () => {
         let id = this.submissionId
         api.getSubmission(id).then(
@@ -1146,14 +1227,6 @@ export default {
               this.lastSubmissionId = id
               // 통과(Accepted=0)하지 못한 결과면 질문 유도 넛지 표시 (대회에서는 질문 기능 자체가 없으므로 제외)
               this.showAskNudge = !this.isContestProblem && this.result.result !== 0
-              this.track("judge_result", {
-                problem_id: submittedProblemId,
-                language: this.result.language,
-                result: (JUDGE_STATUS[this.result.result] || {}).short,
-              })
-              if (this.showAskNudge) {
-                this.track("ask_nudge_show", { problem_id: submittedProblemId })
-              }
 
               if (this.result.result === 0 && !this.isContestProblem) {
                 this.notifyCodePlaceHub(this.result)
@@ -1176,13 +1249,54 @@ export default {
       }
       this.refreshStatus = setTimeout(checkStatus, 2000)
     },
+    resetSampleRun() {
+      this._runRequestId = (this._runRequestId || 0) + 1
+      this.runStatus = "idle"
+      this.runResult = {}
+    },
+    async runCode() {
+      if (this.runStatus === "running") return
+      if (this.code.trim() === "") {
+        this.$error(this.$i18n.t("m.Code_can_not_be_empty"))
+        return
+      }
+      this.$refs.bottomDrag.show("result")
+      this.runStatus = "running"
+      this.runResult = {}
+      const requestId = (this._runRequestId || 0) + 1
+      this._runRequestId = requestId
+      const data = {
+        problem_id: this.problem.id,
+        language: this.language,
+        code: this.code,
+      }
+      if (this.contestID) data.contest_id = this.contestID
+      try {
+        const response = await api.runSamples(data)
+        if (requestId !== this._runRequestId) return
+        this.runResult = response.data.data
+        this.runStatus = "done"
+      } catch (error) {
+        if (requestId !== this._runRequestId) return
+        const response = error.response || error
+        const message = response.data && response.data.data
+        this.runResult = {
+          message:
+            typeof message === "string"
+              ? translateApiMessage(message)
+              : "예제 실행 결과를 가져오지 못했습니다. 다시 실행해주세요.",
+        }
+        this.runStatus = "error"
+      }
+    },
     // 문제 화면을 열 때마다 첫 사용자 입력 1번만 보낸다
     onUserCodeInput() {
-      if (this.codeInputTracked) {
+      this.languageAutoPicked = false
+      if (this.codeInputTracked || this.isContestProblem) {
         return
       }
       this.codeInputTracked = true
-      this.track("code_input_start")
+      trackEvent("code_input_start", { problem_id: this.problemID })
     },
     submitCode() {
       if (this.code.trim() === "") {
@@ -1206,13 +1320,16 @@ export default {
         this.statusVisible = true
         // 응답 전에 다른 문제로 이동해도 제출한 문제로 기록되도록 미리 저장
         const submittedProblemId = this.problemID
+        const isContestSubmission = this.isContestProblem
         api.submitCode(data).then(
           (res) => {
             this.submissionId = res.data.data && res.data.data.submission_id
-            this.track("submit", {
-              problem_id: submittedProblemId,
-              language: data.language,
-            })
+            if (!isContestSubmission) {
+              trackEvent("submit", {
+                problem_id: submittedProblemId,
+                language: data.language,
+              })
+            }
             // 定时检查状态
             this.submitting = false
             this.submissionExists = true
@@ -1282,6 +1399,7 @@ export default {
       "OIContestRealTimePermission",
       "contestStatus",
       "isDarkMode",
+      "profile",
     ]),
     contest() {
       return this.$store.state.contest.contest
@@ -1320,22 +1438,35 @@ export default {
   },
   beforeRouteLeave(to, from, next) {
     this.clearSubmissionRefresh()
+    this.resetSampleRun()
     this.removeBeforeUnload()
     this.$store.commit(types.CHANGE_CONTEST_ITEM_VISIBLE, { menu: true })
     if (!this.problemError.visible) {
-      this.saveCurrentCode(from.params.problemID, from.params.contestID)
+      this.saveCurrentCode()
     }
     next()
   },
   watch: {
     $route(to, from) {
       if (!this.problemError.visible && from && from.params && from.params.problemID) {
-        this.saveCurrentCode(from.params.problemID, from.params.contestID)
+        this.saveCurrentCode()
       }
       this.init({
         resetState: true,
         forceLoadNavigation: to.params.contestID !== from.params.contestID,
       })
+    },
+    profile() {
+      if (!this.languageAutoPicked || !this.problem.languages) {
+        return
+      }
+      const language = pickInitialCodeLanguage(
+        this.problem.languages,
+        this.profile,
+      )
+      if (language !== this.language) {
+        this.applyProblemTemplate()
+      }
     },
   },
 }
@@ -1466,7 +1597,46 @@ export default {
   transform: translateY(-4px);
 }
 
+.problem-solving-root *::-webkit-scrollbar {
+  width: var(--ps-scrollbar-size);
+  height: var(--ps-scrollbar-size);
+}
+
+.problem-solving-root *::-webkit-scrollbar-track,
+.problem-solving-root *::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.problem-solving-root *::-webkit-scrollbar-thumb {
+  background-color: var(--ps-scrollbar-thumb);
+  border: calc(var(--ps-scrollbar-size) / 4) solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+
+.problem-solving-root *::-webkit-scrollbar-thumb:vertical {
+  background-color: transparent;
+}
+
+.problem-solving-root .is-scrolling::-webkit-scrollbar-thumb:vertical {
+  background-color: var(--ps-scrollbar-thumb);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .problem-solving-root * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--ps-scrollbar-thumb) transparent;
+  }
+}
+
 .problem-solving-root {
+  --ps-panel-gap: 6px;
+  --ps-header-height: 51px;
+  --ps-header-title-size: 15px;
+  --ps-header-title-weight: 700;
+  --ps-scrollbar-size: 8px;
+  --ps-scrollbar-thumb: rgba(140, 140, 140, 0.5);
+
   position: relative;
   display: flex;
   min-height: calc(100vh - 50px);
@@ -1593,7 +1763,7 @@ export default {
 }
 
 .splitpanes__pane {
-  padding: 6px 3px;
+  padding: var(--ps-panel-gap) 3px;
   // splitpanes 기본 너비 transition 제거
   transition: none !important;
   background-color: var(--ps-background-color);
@@ -1695,25 +1865,38 @@ export default {
 .left-pain-wrapper.has-contest-navigator {
   display: grid;
   grid-template-columns: 60px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 10px;
   position: relative;
+}
+
+.left-pain-wrapper.has-contest-navigator > * {
+  min-height: 0;
 }
 
 .problem-content-wrapper {
   min-width: 0;
   min-height: 0;
   height: 100%;
+  display: flex;
+  flex-direction: column;
 }
 
-.left-pain-wrapper.has-contest-navigator .problem-content-wrapper,
+.problem-content-wrapper > .tab-headers,
+.problem-content-wrapper > .ask-nudge {
+  flex: 0 0 auto;
+}
+
+.left-pain-wrapper.has-contest-navigator .problem-content-wrapper {
+  padding-top: var(--ps-panel-gap);
+  padding-bottom: var(--ps-panel-gap);
+}
+
 .left-pain-wrapper.has-contest-navigator .collapsed-problem-bar {
   padding-top: 10px;
   padding-bottom: 10px;
-}
-
-.left-pain-wrapper.has-contest-navigator .collapsed-problem-bar {
-  height: calc(100% - 20px);
-  margin: 10px 0;
+  height: calc(100% - 2 * var(--ps-panel-gap));
+  margin: var(--ps-panel-gap) 0;
 }
 
 .editor-pane-wrapper {
@@ -1742,6 +1925,7 @@ export default {
 
 .tab-headers {
   display: flex;
+  min-height: var(--ps-header-height);
 }
 
 .pane-collapse-btn {
@@ -1818,15 +2002,20 @@ export default {
 }
 
 .tab-header {
-  padding: 10px 20px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 22px;
   cursor: pointer;
-  font-size: 14px;
+  font-size: var(--ps-header-title-size);
   border-radius: 7px 7px 0 0;
   border: 1px solid transparent;
 }
 
 .tab-header.active {
-  font-weight: 800;
+  position: relative;
+  z-index: 1;
+  font-weight: var(--ps-header-title-weight);
   background-color: var(--bg-color);
   border: 1px solid var(--border-color);
   border-bottom: none;
@@ -1892,7 +2081,7 @@ export default {
 }
 
 .tab-content {
-  height: calc(100% - 40px);
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   border: 1px solid var(--border-color);

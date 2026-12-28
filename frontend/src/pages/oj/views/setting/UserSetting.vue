@@ -5,6 +5,7 @@ import PasswordReset from "./ChangePassword.vue"
 import ChangeAvatar from "./ChangeAvatar.vue"
 import ErrorSign from "../general/ErrorSign.vue"
 import { types } from "../../../../store"
+import { forgetCodeLanguage } from "@/utils/codeLanguage"
 
 export default {
   components: {
@@ -125,6 +126,9 @@ export default {
       api.updateProfile(updateData).then(
         (res) => {
           this.$success(this.$t("m.Profile_Update_Success"))
+          if (res.data.data.language !== this.$store.getters.profile.language) {
+            forgetCodeLanguage()
+          }
           this.$store.commit(types.CHANGE_PROFILE, { profile: res.data.data })
           this.loadingSaveBtn = false
         },

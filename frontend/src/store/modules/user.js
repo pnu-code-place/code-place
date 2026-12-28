@@ -1,9 +1,8 @@
 import types from "../types"
 import api from "@oj/api"
 import storage from "@/utils/storage"
-import i18n from "@/i18n"
 import { STORAGE_KEY, USER_TYPE, PROBLEM_PERMISSION } from "@/utils/constants"
-import { setAnalyticsUserId } from "@/utils/analytics"
+import { setAnalyticsExcluded, setAnalyticsUserId } from "@/utils/analytics"
 
 const state = {
   profile: {},
@@ -37,10 +36,10 @@ const mutations = {
   [types.CHANGE_PROFILE](state, { profile }) {
     state.profile = profile
     state.profileResolved = true
-    if (profile.language) {
-      i18n.locale = profile.language
-    }
     storage.set(STORAGE_KEY.AUTHED, !!profile.user)
+    setAnalyticsExcluded(
+      !!profile.user && profile.user.admin_type === USER_TYPE.SUPER_ADMIN,
+    )
     setAnalyticsUserId(profile.user && profile.user.id)
   },
   resolveProfile(state) {

@@ -9,7 +9,8 @@ from utils.api import UsernameSerializer, serializers
 from utils.constants import Difficulty
 from utils.serializers import LanguageNameMultiChoiceField, SPJLanguageNameChoiceField, LanguageNameChoiceField
 
-from .models import Problem, ProblemRuleType, ProblemTag, ProblemIOMode, ProblemDifficulty, ProblemAIHintLog
+from .models import (Problem, ProblemRuleType, ProblemTag, ProblemIOMode, ProblemDifficulty, ProblemAIHintLog,
+                     ProblemSet)
 from .utils import parse_problem_template
 
 # 등록 후 신규 문제(NEW 태그)로 표시할 기간 (일 단위)
@@ -58,7 +59,6 @@ class ProblemIOModeSerializer(serializers.Serializer):
 
 
 class CreateOrEditProblemSerializer(serializers.Serializer):
-    _id = serializers.CharField(max_length=32, allow_blank=True, allow_null=True)
     title = serializers.CharField(max_length=1024)
     description = serializers.CharField()
     input_description = serializers.CharField()
@@ -139,8 +139,8 @@ class ProblemSerializer(BaseProblemSerializer):
 
     class Meta:
         model = Problem
-        exclude = ("test_case_score", "test_case_id", "visible", "is_public", "spj_code", "spj_version",
-                   "spj_compile_ok")
+        exclude = ("test_case_score", "test_case_id", "visible", "spj_code", "spj_version",
+                   "spj_compile_ok", "origin_problem", "contest_order")
 
     def get_is_new(self, obj):
         # 생성 후 NEW_PROBLEM_DAYS(7일) 이내인 경우 신규 문제(True)로 판별
@@ -171,8 +171,9 @@ class ProblemSafeSerializer(BaseProblemSerializer):
 
     class Meta:
         model = Problem
-        exclude = ("test_case_score", "test_case_id", "visible", "is_public", "spj_code", "spj_version",
-                   "spj_compile_ok", "difficulty", "submission_number", "accepted_number", "statistic_info")
+        exclude = ("test_case_score", "test_case_id", "visible", "spj_code", "spj_version",
+                   "spj_compile_ok", "difficulty", "submission_number", "accepted_number", "statistic_info",
+                   "origin_problem", "contest_order")
 
     def get_mine_submission_state(self, obj):
         if not self.context:
@@ -187,7 +188,11 @@ class ProblemSafeSerializer(BaseProblemSerializer):
 
 class ContestProblemMakePublicSerializer(serializers.Serializer):
     id = serializers.IntegerField()
-    display_id = serializers.CharField(max_length=32)
+
+
+class ContestProblemOrderSerializer(serializers.Serializer):
+    contest_id = serializers.IntegerField()
+    problem_ids = serializers.ListField(child=serializers.IntegerField(), allow_empty=False)
 
 
 class ProblemVisibilitySerializer(serializers.Serializer):
@@ -262,7 +267,6 @@ class ExportProblemSerializer(serializers.ModelSerializer):
 class AddContestProblemSerializer(serializers.Serializer):
     contest_id = serializers.IntegerField()
     problem_id = serializers.IntegerField()
-    display_id = serializers.CharField()
 
 
 class ExportProblemRequestSerialzier(serializers.Serializer):
@@ -301,7 +305,7 @@ class AnswerSerializer(serializers.Serializer):
 
 
 class ImportProblemSerializer(serializers.Serializer):
-    display_id = serializers.CharField(max_length=128)
+    display_id = serializers.CharField(max_length=128, required=False, allow_blank=True, allow_null=True)
     title = serializers.CharField(max_length=128)
     description = FormatValueSerializer()
     input_description = FormatValueSerializer()
@@ -354,7 +358,7 @@ class RecommendBonusProblemSerializer(serializers.ModelSerializer):
 
 
 class MostDifficultProblemSerializer(serializers.ModelSerializer):
-    _id = serializers.CharField(max_length=128)
+    _id = serializers.IntegerField()
     tags = serializers.SerializerMethodField()
     title = serializers.CharField(max_length=128)
     field = serializers.IntegerField()
@@ -368,3 +372,45 @@ class MostDifficultProblemSerializer(serializers.ModelSerializer):
 
     def get_tags(self, obj):
         return [tag.name for tag in obj.tags.all()]
+
+
+class ProblemSetSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = ProblemSet
+        fields = ("id", "title", "description")
+
+
+class ProblemSetAdminSerializer(serializers.ModelSerializer):
+    created_by = UsernameSerializer()
+    problem_ids = serializers.SerializerMethodField()
+    inactive_problem_ids = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ProblemSet
+        fields = ("id", "title", "description", "visible", "problem_ids", "inactive_problem_ids", "created_by",
+                  "create_time", "last_update_time")
+
+    def get_problem_ids(self, obj):
+        return list(obj.items.order_by("item_order").values_list("problem___id", flat=True))
+
+    def get_inactive_problem_ids(self, obj):
+        return list(obj.items.filter(is_active=False).order_by("item_order").values_list("problem___id", flat=True))
+
+
+class CreateProblemSetSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=128)
+    description = serializers.CharField(max_length=1000, allow_blank=True, default="")
+    visible = serializers.BooleanField(default=True)
+    problem_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), max_length=500)
+    inactive_problem_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), max_length=500,
+                                                 default=list)
+
+
+class EditProblemSetSerializer(CreateProblemSetSerializer):
+    id = serializers.IntegerField()
+
+
+class ProblemSetVisibleSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    visible = serializers.BooleanField()

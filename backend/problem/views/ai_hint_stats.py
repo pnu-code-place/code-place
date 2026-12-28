@@ -43,10 +43,9 @@ from utils.constants import HINT_LIMIT_PER_PROBLEM
 
 from ..models import AIHintMode
 
-# `submission.create_time` 에 인덱스가 없고, `problem_ai_hint_log` 의 인덱스는 전부
-# `user`/`problem` 으로 시작해서 `created_at` 단독 범위 조건으로는 탐색이 안 된다.
-# 그래서 조회 구간이 넓으면 양쪽 다 전체 스캔이 된다. 근본 해결은 인덱스지만,
-# 백엔드 파드마다 기동 시 migrate 가 도는 구조라 CONCURRENTLY 마이그레이션은 별도 작업으로 둔다.
+# `submission.create_time` 인덱스는 submission 0006 에서 추가했다. `problem_ai_hint_log` 의
+# 인덱스는 전부 `user`/`problem` 으로 시작해서 `created_at` 단독 범위 조건으로는 탐색이 안 되지만,
+# 행이 적어(2026-12 기준 1천 건 미만) 전체 스캔해도 부담이 없다.
 MAX_RANGE_DAYS = 400
 DEFAULT_RANGE_DAYS = 365
 
