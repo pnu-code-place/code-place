@@ -36,6 +36,7 @@
         :showSolvedStatus="isAuthenticated"
         entrySource="problem_set"
         :entryParams="entryParams"
+        :problemQuery="problemQuery"
         :sort="sort"
         @sort-change="changeSort"
         @select-tag="showTag"
@@ -43,11 +44,12 @@
       <Pagination
         v-if="problems.length > PAGE_SIZES[0]"
         :total="problems.length"
-        :page-size.sync="limit"
-        :current.sync="page"
+        :page-size="limit"
+        :current="page"
         :page-size-opts="PAGE_SIZES"
         :show-sizer="true"
-        @on-page-size-change="page = 1"
+        @on-change="changePage"
+        @on-page-size-change="changeLimit"
       >
       </Pagination>
     </template>
@@ -62,6 +64,7 @@
 import { mapGetters } from "vuex"
 import api from "@oj/api"
 import { trackEvent } from "@/utils/analytics"
+import utils from "@/utils/utils"
 import Pagination from "@oj/components/Pagination"
 import ProblemListTable from "../problemList/problemListComponent/ProblemListTable.vue"
 import ProblemSetProgress from "./ProblemSetProgress.vue"
@@ -102,6 +105,10 @@ export default {
     entryParams() {
       return { problem_set_id: Number(this.$route.params.setID) }
     },
+    // 문제 화면에서 이 문제집의 문제 목록 패널을 띄우는 데 쓴다
+    problemQuery() {
+      return { set: this.$route.params.setID }
+    },
     pagedProblems() {
       const start = (this.page - 1) * this.limit
       return this.sortedProblems.slice(start, start + this.limit)
@@ -112,6 +119,7 @@ export default {
       return {
         name: "problem-details",
         params: { problemID: first._id, problemTitle: first.title },
+        query: this.problemQuery,
       }
     },
     solvedCount() {
@@ -122,6 +130,7 @@ export default {
       if (!this.sort) return this.problems
       const cut = this.sort.lastIndexOf("_")
       const value = SORT_VALUES[this.sort.slice(0, cut)]
+      if (!value) return this.problems
       const sign = this.sort.slice(cut + 1) === "asc" ? 1 : -1
       return [...this.problems].sort((a, b) => sign * (value(a) - value(b)))
     },
@@ -129,12 +138,17 @@ export default {
   watch: {
     "$route.params.setID"() {
       this.loading = true
-      this.page = 1
       this.load()
+    },
+    "$route.query"() {
+      this.readQuery()
     },
     isAuthenticated() {
       this.load()
     },
+  },
+  created() {
+    this.readQuery()
   },
   mounted() {
     this.load()
@@ -157,9 +171,30 @@ export default {
         ...this.entryParams,
       })
     },
+    readQuery() {
+      const query = this.$route.query
+      this.page = Math.max(parseInt(query.page) || 1, 1)
+      this.limit = parseInt(query.limit) || PAGE_SIZES[0]
+      this.sort = query.sort || ""
+    },
+    updateQuery(patch) {
+      Object.assign(this, patch)
+      this.$router.push({
+        query: utils.filterEmptyValue({
+          page: this.page > 1 ? this.page : "",
+          limit: this.limit !== PAGE_SIZES[0] ? this.limit : "",
+          sort: this.sort,
+        }),
+      })
+    },
+    changePage(page) {
+      this.updateQuery({ page })
+    },
+    changeLimit(limit) {
+      this.updateQuery({ limit, page: 1 })
+    },
     changeSort(sort) {
-      this.sort = sort
-      this.page = 1
+      this.updateQuery({ sort, page: 1 })
     },
     showTag(tag) {
       this.$router.push({ name: "problem-list", query: { tag } })

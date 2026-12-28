@@ -213,6 +213,10 @@ export default {
       type: Object,
       default: () => ({}),
     },
+    problemQuery: {
+      type: Object,
+      default: () => ({}),
+    },
   },
   methods: {
     enterProblemDetail(problemId, problemTitle) {
@@ -224,6 +228,7 @@ export default {
       this.$router.push({
         name: "problem-details",
         params: { problemID: problemId, problemTitle: problemTitle },
+        query: this.problemQuery,
       })
     },
     selectTag(category) {
