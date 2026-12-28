@@ -73,19 +73,22 @@ const PAGE_SIZES = [15, 30, 50, 100, 200]
 
 const DIFFICULTY_ORDER = { VeryLow: 1, Low: 2, Mid: 3, High: 4, VeryHigh: 5 }
 
-// 주소의 sort 값으로 꺼내므로 constructor 같은 Object 기본 속성이 걸리지 않게 Map을 쓴다
-const SORT_VALUES = new Map([
-  ["id", (problem) => new Date(problem.create_time).getTime()],
-  ["difficulty", (problem) => DIFFICULTY_ORDER[problem.difficulty] || 0],
-  ["accepted", (problem) => problem.accepted_number],
-  [
-    "ac_rate",
-    (problem) =>
+// 주소의 sort 값을 키로 바로 쓰지 않고 이름을 비교해 고른다 (CodeQL 동적 호출 경고)
+const SORT_FIELDS = [
+  { key: "id", value: (problem) => new Date(problem.create_time).getTime() },
+  {
+    key: "difficulty",
+    value: (problem) => DIFFICULTY_ORDER[problem.difficulty] || 0,
+  },
+  { key: "accepted", value: (problem) => problem.accepted_number },
+  {
+    key: "ac_rate",
+    value: (problem) =>
       problem.submission_number
         ? problem.accepted_number / problem.submission_number
         : 0,
-  ],
-])
+  },
+]
 
 export default {
   name: "ProblemSetDetail",
@@ -138,10 +141,13 @@ export default {
     sortedProblems() {
       if (!this.sort) return this.problems
       const cut = this.sort.lastIndexOf("_")
-      const value = SORT_VALUES.get(this.sort.slice(0, cut))
-      if (!value) return this.problems
+      const key = this.sort.slice(0, cut)
+      const field = SORT_FIELDS.find((sortField) => sortField.key === key)
+      if (!field) return this.problems
       const sign = this.sort.slice(cut + 1) === "asc" ? 1 : -1
-      return [...this.problems].sort((a, b) => sign * (value(a) - value(b)))
+      return [...this.problems].sort(
+        (a, b) => sign * (field.value(a) - field.value(b)),
+      )
     },
   },
   watch: {
