@@ -71,7 +71,7 @@ const actions = {
       },
       (err) => {
         if (state.problemSetID !== setID) return
-        commit(types.CHANGE_PROBLEM_SET, { problemSet: null })
+        commit(types.CHANGE_PROBLEM_SET, { problemSet: state.problemSet })
         throw err
       },
     )

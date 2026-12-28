@@ -45,7 +45,7 @@
         v-if="problems.length > PAGE_SIZES[0]"
         :total="problems.length"
         :page-size="limit"
-        :current="page"
+        :current="currentPage"
         :page-size-opts="PAGE_SIZES"
         :show-sizer="true"
         @on-change="changePage"
@@ -109,8 +109,13 @@ export default {
     problemQuery() {
       return { set: this.$route.params.setID }
     },
+    // 문제 수가 줄었거나 주소의 page가 너무 크면 마지막 페이지를 보여준다
+    currentPage() {
+      const lastPage = Math.max(Math.ceil(this.problems.length / this.limit), 1)
+      return Math.min(this.page, lastPage)
+    },
     pagedProblems() {
-      const start = (this.page - 1) * this.limit
+      const start = (this.currentPage - 1) * this.limit
       return this.sortedProblems.slice(start, start + this.limit)
     },
     // 아직 하나도 풀지 않았을 때 보여주는 버튼의 이동 주소
@@ -174,7 +179,8 @@ export default {
     readQuery() {
       const query = this.$route.query
       this.page = Math.max(parseInt(query.page) || 1, 1)
-      this.limit = parseInt(query.limit) || PAGE_SIZES[0]
+      const limit = parseInt(query.limit)
+      this.limit = PAGE_SIZES.includes(limit) ? limit : PAGE_SIZES[0]
       this.sort = query.sort || ""
     },
     updateQuery(patch) {
@@ -188,6 +194,7 @@ export default {
       })
     },
     changePage(page) {
+      if (page === this.currentPage) return
       this.updateQuery({ page })
     },
     changeLimit(limit) {

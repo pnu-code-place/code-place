@@ -451,7 +451,7 @@ export default {
   },
   mounted() {
     this.$store.commit(types.CHANGE_CONTEST_ITEM_VISIBLE, { menu: false })
-    this.init()
+    this.init({ forceLoadNavigation: true })
     this.registerBeforeUnload()
     window.addEventListener("open-problem-settings", this.openSettingsModal)
     window.addEventListener("resize", this.closeSettingsPopover)
