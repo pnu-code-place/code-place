@@ -56,7 +56,9 @@
               >
                 <Icon type="minus-round" />
               </button>
-              <span class="settings-control-value"> {{ codeFontSize }}px </span>
+              <span class="settings-control-value">
+                {{ codeFontSize }}px
+              </span>
               <button
                 type="button"
                 class="settings-step-button"
@@ -182,9 +184,7 @@
                 {{ $t("m.Problem_Ask_Nudge") }}
               </span>
               <div class="ask-nudge-actions">
-                <button class="ask-nudge-go" @click="goAsk">
-                  {{ $t("m.Problem_Ask_Nudge_Go") }}
-                </button>
+                <button class="ask-nudge-go" @click="goAsk">{{ $t("m.Problem_Ask_Nudge_Go") }}</button>
                 <button
                   class="ask-nudge-close"
                   :aria-label="$t('m.Problem_Ask_Nudge_Close')"
@@ -577,11 +577,9 @@ export default {
         document.addEventListener("touchend", release)
       }
       sp.$el.addEventListener("mousedown", markActiveSplitter)
-      sp.$el.addEventListener("touchstart", markActiveSplitter, {
-        passive: true,
-      })
+      sp.$el.addEventListener("touchstart", markActiveSplitter, { passive: true })
 
-      sp.calculatePanesSize = function (drag) {
+      sp.calculatePanesSize = function(drag) {
         const splitterIndex = this.touch.activeSplitter
         if (splitterIndex === null || splitterIndex === undefined) return
         const paneBefore = this.panes[splitterIndex]
@@ -601,39 +599,23 @@ export default {
         const sharedSpace = 100 - prevPanesSize - nextPanesSize
         if (sharedSpace <= 0) return
 
-        const containerSize =
-          this.container[this.horizontal ? "clientHeight" : "clientWidth"]
+        const containerSize = this.container[this.horizontal ? "clientHeight" : "clientWidth"]
         let dragPos = drag[this.horizontal ? "y" : "x"]
         if (this.rtl && !this.horizontal) dragPos = containerSize - dragPos
         const dragPercentage = (dragPos * 100) / containerSize
 
         let newBeforeSize = dragPercentage - prevPanesSize
 
-        const minBefore =
-          paneBefore.min !== undefined && paneBefore.min !== null
-            ? paneBefore.min
-            : 15
-        const maxBefore =
-          paneBefore.max !== undefined && paneBefore.max !== null
-            ? paneBefore.max
-            : 85
-        const minAfter =
-          paneAfter.min !== undefined && paneAfter.min !== null
-            ? paneAfter.min
-            : 15
-        const maxAfter =
-          paneAfter.max !== undefined && paneAfter.max !== null
-            ? paneAfter.max
-            : 85
+        const minBefore = paneBefore.min !== undefined && paneBefore.min !== null ? paneBefore.min : 15
+        const maxBefore = paneBefore.max !== undefined && paneBefore.max !== null ? paneBefore.max : 85
+        const minAfter = paneAfter.min !== undefined && paneAfter.min !== null ? paneAfter.min : 15
+        const maxAfter = paneAfter.max !== undefined && paneAfter.max !== null ? paneAfter.max : 85
 
         const minAllowedBefore = Math.max(minBefore, sharedSpace - maxAfter)
         const maxAllowedBefore = Math.min(maxBefore, sharedSpace - minAfter)
 
         if (minAllowedBefore <= maxAllowedBefore) {
-          newBeforeSize = Math.max(
-            minAllowedBefore,
-            Math.min(maxAllowedBefore, newBeforeSize),
-          )
+          newBeforeSize = Math.max(minAllowedBefore, Math.min(maxAllowedBefore, newBeforeSize))
         }
 
         const newAfterSize = sharedSpace - newBeforeSize
@@ -644,7 +626,7 @@ export default {
         this.updatePaneComponents()
       }
 
-      sp.resetPaneSizes = function (changedPanes = {}) {
+      sp.resetPaneSizes = function(changedPanes = {}) {
         const sizes = vm.computePaneSizes()
         if (this.panes.length === sizes.length) {
           sizes.forEach((size, i) => (this.panes[i].size = size))
@@ -660,7 +642,7 @@ export default {
         if (this.ready) {
           this.$emit(
             "resized",
-            this.panes.map((p) => ({ min: p.min, max: p.max, size: p.size })),
+            this.panes.map((p) => ({ min: p.min, max: p.max, size: p.size }))
           )
         }
       }
@@ -668,10 +650,7 @@ export default {
     refreshEditor() {
       this.$nextTick(() => {
         if (this.$refs.myCm) {
-          if (
-            this.$refs.myCm.codemirror &&
-            typeof this.$refs.myCm.codemirror.refresh === "function"
-          ) {
+          if (this.$refs.myCm.codemirror && typeof this.$refs.myCm.codemirror.refresh === "function") {
             this.$refs.myCm.codemirror.refresh()
           } else if (
             this.$refs.myCm.$refs &&
@@ -730,10 +709,7 @@ export default {
       }
       const left = Math.max(
         MIN_PANE_SIZE,
-        Math.min(
-          100 - MIN_PANE_SIZE,
-          this.lastLeftPaneSize || DEFAULT_LEFT_PANE_SIZE,
-        ),
+        Math.min(100 - MIN_PANE_SIZE, this.lastLeftPaneSize || DEFAULT_LEFT_PANE_SIZE),
       )
       return [left, 100 - left]
     },
@@ -944,7 +920,9 @@ export default {
         this.language = language
         this.code = code
         this.languageAutoPicked = false
-      } catch (e) {}
+      } catch (e) {
+        // 불러오지 못하면 템플릿으로 시작한다
+      }
     },
     applyProblemTemplate() {
       this.language = pickInitialCodeLanguage(
@@ -1107,9 +1085,7 @@ export default {
         this.closeSettingsPopover()
         return
       }
-      this.updateSettingsPopoverPosition(
-        event.detail && event.detail.anchorRect,
-      )
+      this.updateSettingsPopoverPosition(event.detail && event.detail.anchorRect)
       this.settingsPopoverOpen = true
     },
     closeSettingsPopover() {
@@ -1285,8 +1261,7 @@ export default {
               this.leftPainActiveTab = "submission"
               this.lastSubmissionId = id
               // 통과(Accepted=0)하지 못한 결과면 질문 유도 넛지 표시 (대회에서는 질문 기능 자체가 없으므로 제외)
-              this.showAskNudge =
-                !this.isContestProblem && this.result.result !== 0
+              this.showAskNudge = !this.isContestProblem && this.result.result !== 0
 
               if (this.result.result === 0 && !this.isContestProblem) {
                 this.notifyCodePlaceHub(this.result)
@@ -1505,12 +1480,7 @@ export default {
   },
   watch: {
     $route(to, from) {
-      if (
-        !this.problemError.visible &&
-        from &&
-        from.params &&
-        from.params.problemID
-      ) {
+      if (!this.problemError.visible && from && from.params && from.params.problemID) {
         this.saveCurrentCode()
       }
       this.init({
@@ -1868,9 +1838,7 @@ export default {
     height: 24px;
     background: rgba(160, 160, 160, 0.6);
     border-radius: 2px;
-    transition:
-      background-color 0.15s,
-      height 0.15s;
+    transition: background-color 0.15s, height 0.15s;
   }
 
   // 클릭 영역 확장
@@ -2004,9 +1972,7 @@ export default {
   color: var(--ai-assistant-close-text-color);
   font-size: 13px;
   cursor: pointer;
-  transition:
-    background-color 0.15s,
-    color 0.15s;
+  transition: background-color 0.15s, color 0.15s;
 
   &:hover {
     background-color: var(--ai-assistant-close-hover-bg);
