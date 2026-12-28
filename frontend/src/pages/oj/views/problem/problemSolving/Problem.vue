@@ -56,9 +56,7 @@
               >
                 <Icon type="minus-round" />
               </button>
-              <span class="settings-control-value">
-                {{ codeFontSize }}px
-              </span>
+              <span class="settings-control-value"> {{ codeFontSize }}px </span>
               <button
                 type="button"
                 class="settings-step-button"
@@ -184,7 +182,9 @@
                 {{ $t("m.Problem_Ask_Nudge") }}
               </span>
               <div class="ask-nudge-actions">
-                <button class="ask-nudge-go" @click="goAsk">{{ $t("m.Problem_Ask_Nudge_Go") }}</button>
+                <button class="ask-nudge-go" @click="goAsk">
+                  {{ $t("m.Problem_Ask_Nudge_Go") }}
+                </button>
                 <button
                   class="ask-nudge-close"
                   :aria-label="$t('m.Problem_Ask_Nudge_Close')"
@@ -372,6 +372,7 @@ export default {
       code: "",
       language: "",
       codePerLanguage: {},
+      acceptedCodes: {},
       languages: {
         type: Array,
         default: () => {
@@ -535,6 +536,7 @@ export default {
       this.code = ""
       this.language = ""
       this.codePerLanguage = {}
+      this.acceptedCodes = {}
       this.submissionId = ""
       this.submitted = false
       this.result = { result: 9 }
@@ -577,9 +579,11 @@ export default {
         document.addEventListener("touchend", release)
       }
       sp.$el.addEventListener("mousedown", markActiveSplitter)
-      sp.$el.addEventListener("touchstart", markActiveSplitter, { passive: true })
+      sp.$el.addEventListener("touchstart", markActiveSplitter, {
+        passive: true,
+      })
 
-      sp.calculatePanesSize = function(drag) {
+      sp.calculatePanesSize = function (drag) {
         const splitterIndex = this.touch.activeSplitter
         if (splitterIndex === null || splitterIndex === undefined) return
         const paneBefore = this.panes[splitterIndex]
@@ -599,23 +603,39 @@ export default {
         const sharedSpace = 100 - prevPanesSize - nextPanesSize
         if (sharedSpace <= 0) return
 
-        const containerSize = this.container[this.horizontal ? "clientHeight" : "clientWidth"]
+        const containerSize =
+          this.container[this.horizontal ? "clientHeight" : "clientWidth"]
         let dragPos = drag[this.horizontal ? "y" : "x"]
         if (this.rtl && !this.horizontal) dragPos = containerSize - dragPos
         const dragPercentage = (dragPos * 100) / containerSize
 
         let newBeforeSize = dragPercentage - prevPanesSize
 
-        const minBefore = paneBefore.min !== undefined && paneBefore.min !== null ? paneBefore.min : 15
-        const maxBefore = paneBefore.max !== undefined && paneBefore.max !== null ? paneBefore.max : 85
-        const minAfter = paneAfter.min !== undefined && paneAfter.min !== null ? paneAfter.min : 15
-        const maxAfter = paneAfter.max !== undefined && paneAfter.max !== null ? paneAfter.max : 85
+        const minBefore =
+          paneBefore.min !== undefined && paneBefore.min !== null
+            ? paneBefore.min
+            : 15
+        const maxBefore =
+          paneBefore.max !== undefined && paneBefore.max !== null
+            ? paneBefore.max
+            : 85
+        const minAfter =
+          paneAfter.min !== undefined && paneAfter.min !== null
+            ? paneAfter.min
+            : 15
+        const maxAfter =
+          paneAfter.max !== undefined && paneAfter.max !== null
+            ? paneAfter.max
+            : 85
 
         const minAllowedBefore = Math.max(minBefore, sharedSpace - maxAfter)
         const maxAllowedBefore = Math.min(maxBefore, sharedSpace - minAfter)
 
         if (minAllowedBefore <= maxAllowedBefore) {
-          newBeforeSize = Math.max(minAllowedBefore, Math.min(maxAllowedBefore, newBeforeSize))
+          newBeforeSize = Math.max(
+            minAllowedBefore,
+            Math.min(maxAllowedBefore, newBeforeSize),
+          )
         }
 
         const newAfterSize = sharedSpace - newBeforeSize
@@ -626,7 +646,7 @@ export default {
         this.updatePaneComponents()
       }
 
-      sp.resetPaneSizes = function(changedPanes = {}) {
+      sp.resetPaneSizes = function (changedPanes = {}) {
         const sizes = vm.computePaneSizes()
         if (this.panes.length === sizes.length) {
           sizes.forEach((size, i) => (this.panes[i].size = size))
@@ -642,7 +662,7 @@ export default {
         if (this.ready) {
           this.$emit(
             "resized",
-            this.panes.map((p) => ({ min: p.min, max: p.max, size: p.size }))
+            this.panes.map((p) => ({ min: p.min, max: p.max, size: p.size })),
           )
         }
       }
@@ -650,7 +670,10 @@ export default {
     refreshEditor() {
       this.$nextTick(() => {
         if (this.$refs.myCm) {
-          if (this.$refs.myCm.codemirror && typeof this.$refs.myCm.codemirror.refresh === "function") {
+          if (
+            this.$refs.myCm.codemirror &&
+            typeof this.$refs.myCm.codemirror.refresh === "function"
+          ) {
             this.$refs.myCm.codemirror.refresh()
           } else if (
             this.$refs.myCm.$refs &&
@@ -709,7 +732,10 @@ export default {
       }
       const left = Math.max(
         MIN_PANE_SIZE,
-        Math.min(100 - MIN_PANE_SIZE, this.lastLeftPaneSize || DEFAULT_LEFT_PANE_SIZE),
+        Math.min(
+          100 - MIN_PANE_SIZE,
+          this.lastLeftPaneSize || DEFAULT_LEFT_PANE_SIZE,
+        ),
       )
       return [left, 100 - left]
     },
@@ -863,14 +889,20 @@ export default {
         return
       }
       const key = buildProblemCodeKey(this.problem.id)
-      if (this.isUntouchedCode(this.problem, this.language, this.code)) {
+      // 언어별로 작성 중인 코드를 모두 저장한다 (템플릿 그대로인 언어는 제외)
+      const codes = { ...this.codePerLanguage, [this.language]: this.code }
+      Object.keys(codes).forEach((lang) => {
+        if (!lang || this.isUntouchedCode(this.problem, lang, codes[lang])) {
+          delete codes[lang]
+        }
+      })
+      const languages = Object.keys(codes)
+      if (!languages.length) {
         storage.remove(key)
         return
       }
-      storage.set(key, {
-        code: this.code,
-        language: this.language,
-      })
+      const language = codes[this.language] ? this.language : languages[0]
+      storage.set(key, { code: codes[language], language, codes })
     },
     restoreCurrentCode(problem) {
       const key = buildProblemCodeKey(problem.id)
@@ -895,32 +927,35 @@ export default {
         storage.remove(key)
         return false
       }
+      this.codePerLanguage = { ...problemCode.codes }
       this.language = problemCode.language
       this.code = problemCode.code
       this.languageAutoPicked = false
       return true
     },
-    // 이미 푼 문제라면 DB에 저장된 마지막 정답 코드를 편집기에 불러온다
-    async restoreAcceptedCode(problem, requestSeq) {
+    async loadAcceptedCodes(problem, requestSeq) {
       if (problem.my_status !== 0) {
-        return
+        return null
       }
       try {
         const params = { myself: "1", problem_id: problem._id, result: "0" }
         if (this.contestID) params.contest_id = this.contestID
-        const list = await api.getSubmissionList(0, 1, params)
-        const latest = list.data.data.results[0]
-        if (!latest) return
-        const res = await api.getSubmission(latest.id)
-        const { code, language } = res.data.data
-        if (requestSeq !== this.problemRequestSeq) return
-        if (this.code || this.language) return
-        if (!problem.languages.includes(language)) return
-        this.language = language
-        this.code = code
-        this.languageAutoPicked = false
+        const list = await api.getSubmissionList(0, 50, params)
+        const latestIds = {}
+        list.data.data.results.forEach(({ id, language }) => {
+          if (!latestIds[language]) latestIds[language] = id
+        })
+        const entries = await Promise.all(
+          Object.entries(latestIds).map(async ([language, id]) => {
+            const res = await api.getSubmission(id)
+            return [language, res.data.data.code]
+          }),
+        )
+        if (requestSeq !== this.problemRequestSeq) return null
+        this.acceptedCodes = Object.fromEntries(entries)
+        return entries.length ? entries[0][0] : null
       } catch (e) {
-        // 불러오지 못하면 템플릿으로 시작한다
+        return null
       }
     },
     applyProblemTemplate() {
@@ -1008,9 +1043,21 @@ export default {
           problem.languages = problem.languages.sort()
           this.problem = problem
 
-          if (restoreCode && !this.restoreCurrentCode(problem)) {
-            // 임시 저장한 코드가 없으면 마지막 정답 코드, 그것도 없으면 템플릿
-            this.restoreAcceptedCode(problem, requestSeq).then(() => {
+          if (restoreCode) {
+            const hasDraft = this.restoreCurrentCode(problem)
+            this.loadAcceptedCodes(problem, requestSeq).then((latest) => {
+              if (requestSeq !== this.problemRequestSeq || hasDraft) {
+                return
+              }
+              // 임시 저장한 코드가 없으면 마지막 정답 코드, 그것도 없으면 템플릿
+              if (!this.code && !this.language) {
+                if (latest && problem.languages.includes(latest)) {
+                  this.language = latest
+                  this.code = this.acceptedCodes[latest]
+                  this.languageAutoPicked = false
+                  return
+                }
+              }
               this.waitForProfile().then(() => {
                 if (requestSeq !== this.problemRequestSeq || this.language) {
                   return
@@ -1061,9 +1108,19 @@ export default {
       // 현재 작성 중인 코드 저장
       this.codePerLanguage[this.language] = this.code
 
+      const written = this.codePerLanguage[newLang]
+      const accepted = this.acceptedCodes[newLang]
+
       // 변경 언어로 작성된 코드가 존재 하는 경우
-      if (this.codePerLanguage[newLang] !== undefined) {
-        this.code = this.codePerLanguage[newLang]
+      if (
+        written !== undefined &&
+        !(accepted && this.isUntouchedCode(this.problem, newLang, written))
+      ) {
+        this.code = written
+      }
+      // 작성 중인 코드는 없고 정답을 받은 코드가 있는 경우
+      else if (accepted) {
+        this.code = accepted
       }
       // 변경 언어로 작성된 코드가 존재하지 않음 + 변경언어 template 존재하는 경우
       else if (this.problem.template && this.problem.template[newLang]) {
@@ -1084,7 +1141,9 @@ export default {
         this.closeSettingsPopover()
         return
       }
-      this.updateSettingsPopoverPosition(event.detail && event.detail.anchorRect)
+      this.updateSettingsPopoverPosition(
+        event.detail && event.detail.anchorRect,
+      )
       this.settingsPopoverOpen = true
     },
     closeSettingsPopover() {
@@ -1260,7 +1319,8 @@ export default {
               this.leftPainActiveTab = "submission"
               this.lastSubmissionId = id
               // 통과(Accepted=0)하지 못한 결과면 질문 유도 넛지 표시 (대회에서는 질문 기능 자체가 없으므로 제외)
-              this.showAskNudge = !this.isContestProblem && this.result.result !== 0
+              this.showAskNudge =
+                !this.isContestProblem && this.result.result !== 0
 
               if (this.result.result === 0 && !this.isContestProblem) {
                 this.notifyCodePlaceHub(this.result)
@@ -1479,7 +1539,12 @@ export default {
   },
   watch: {
     $route(to, from) {
-      if (!this.problemError.visible && from && from.params && from.params.problemID) {
+      if (
+        !this.problemError.visible &&
+        from &&
+        from.params &&
+        from.params.problemID
+      ) {
         this.saveCurrentCode()
       }
       this.init({
@@ -1837,7 +1902,9 @@ export default {
     height: 24px;
     background: rgba(160, 160, 160, 0.6);
     border-radius: 2px;
-    transition: background-color 0.15s, height 0.15s;
+    transition:
+      background-color 0.15s,
+      height 0.15s;
   }
 
   // 클릭 영역 확장
@@ -1971,7 +2038,9 @@ export default {
   color: var(--ai-assistant-close-text-color);
   font-size: 13px;
   cursor: pointer;
-  transition: background-color 0.15s, color 0.15s;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
 
   &:hover {
     background-color: var(--ai-assistant-close-hover-bg);
