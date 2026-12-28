@@ -9,6 +9,12 @@ from django.utils.html import strip_tags
 _LINE_BREAK_TAG = re.compile(r"<br\s*/?>|</(p|div|li|tr|h[1-6]|pre|blockquote)\s*>", re.IGNORECASE)
 _LIST_ITEM_TAG = re.compile(r"<li[^>]*>", re.IGNORECASE)
 
+# 힌트 항목이 있을 때 함께 보내는 사용법
+PROBLEM_HINT_GUIDE = (
+    "- <problem_hint>: the problem author's hint, which the student can also see. When it helps the answer, "
+    'refer to it openly, such as "힌트에 나와 있듯이". Explain it in words and never copy or complete its code.'
+)
+
 
 def normalize_html_to_text(value):
     if not value:
