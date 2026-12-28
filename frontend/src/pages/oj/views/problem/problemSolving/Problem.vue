@@ -900,16 +900,15 @@ export default {
       this.languageAutoPicked = false
       return true
     },
+    // 이미 푼 문제라면 DB에 저장된 마지막 정답 코드를 편집기에 불러온다
     async restoreAcceptedCode(problem, requestSeq) {
-      if (this.$route.name !== "problem-details" || problem.my_status !== 0) {
+      if (problem.my_status !== 0) {
         return
       }
       try {
-        const list = await api.getSubmissionList(0, 1, {
-          myself: "1",
-          problem_id: problem._id,
-          result: "0",
-        })
+        const params = { myself: "1", problem_id: problem._id, result: "0" }
+        if (this.contestID) params.contest_id = this.contestID
+        const list = await api.getSubmissionList(0, 1, params)
         const latest = list.data.data.results[0]
         if (!latest) return
         const res = await api.getSubmission(latest.id)
