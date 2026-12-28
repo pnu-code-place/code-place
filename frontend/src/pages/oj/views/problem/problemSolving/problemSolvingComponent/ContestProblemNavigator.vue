@@ -38,7 +38,7 @@
           @mouseenter="showTooltip(problem, $event)"
           @mouseleave="hideTooltip"
         >
-          <span class="problem-number">{{ problem.contest_label }}</span>
+          <span class="problem-number">{{ problem[labelKey] }}</span>
         </button>
       </div>
     </div>
@@ -49,7 +49,7 @@
       :style="tooltipStyle"
     >
       <span class="tooltip-title"
-        >{{ hoveredProblem.contest_label }}. {{ hoveredProblem.title }}</span
+        >{{ hoveredProblem[labelKey] }}. {{ hoveredProblem.title }}</span
       >
       <span class="tooltip-status">
         {{ getProblemStatusText(hoveredProblem) }}
@@ -62,10 +62,6 @@
 export default {
   name: "ContestProblemNavigator",
   props: {
-    contestID: {
-      type: [Number, String],
-      required: true,
-    },
     problemID: {
       type: [Number, String],
       required: true,
@@ -77,6 +73,10 @@ export default {
     loading: {
       type: Boolean,
       default: false,
+    },
+    labelKey: {
+      type: String,
+      default: "contest_label",
     },
   },
   data() {
@@ -146,7 +146,7 @@ export default {
       return "미제출"
     },
     getProblemTitle(problem) {
-      const title = `${problem.contest_label}. ${problem.title}`
+      const title = `${problem[this.labelKey]}. ${problem.title}`
       const state = this.getProblemState(problem)
       if (!state) {
         return title

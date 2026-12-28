@@ -116,21 +116,21 @@
         :size="paneSizes[0]"
         :min-size="problemPaneCollapsed ? 0 : 15"
         :class="{
-          'problem-pane-with-navigator': isContestProblem,
+          'problem-pane-with-navigator': showProblemNavigator,
           'problem-pane-collapsed': problemPaneCollapsed,
         }"
       >
         <div
           class="left-pain-wrapper"
-          :class="{ 'has-contest-navigator': isContestProblem }"
+          :class="{ 'has-contest-navigator': showProblemNavigator }"
         >
           <ContestProblemNavigator
-            v-if="isContestProblem"
-            :contestID="contestID"
+            v-if="showProblemNavigator"
             :problemID="problemID"
-            :problems="contestProblems"
-            :loading="contestProblemsLoading"
-            @navigate="goContestProblem"
+            :problems="navigatorProblems"
+            :loading="navigatorLoading"
+            :labelKey="isContestProblem ? 'contest_label' : 'set_order'"
+            @navigate="goNavigatorProblem"
           />
           <!-- 접힌 문제 패널, 대회 문제 목록은 그대로 둠 -->
           <button
@@ -451,7 +451,7 @@ export default {
   },
   mounted() {
     this.$store.commit(types.CHANGE_CONTEST_ITEM_VISIBLE, { menu: false })
-    this.init()
+    this.init({ forceLoadNavigation: true })
     this.registerBeforeUnload()
     window.addEventListener("open-problem-settings", this.openSettingsModal)
     window.addEventListener("resize", this.closeSettingsPopover)
@@ -498,6 +498,7 @@ export default {
       "changeDomTitle",
       "changeProblemSolvingTheme",
       "getContestProblems",
+      "loadProblemSet",
     ]),
     setRouteParams(route = this.$route) {
       this.contestID = route.params.contestID
@@ -678,7 +679,7 @@ export default {
       return (px / this.getSplitpanesWidth()) * 100
     },
     getCollapsedLeftSize() {
-      const navWidth = this.isContestProblem ? CONTEST_NAVIGATOR_WIDTH : 0
+      const navWidth = this.showProblemNavigator ? CONTEST_NAVIGATOR_WIDTH : 0
       return this.pxToPaneSize(COLLAPSED_PROBLEM_PANE_WIDTH + navWidth)
     },
     // AI 조교가 열린 상태의 [문제, 코드, AI] 비율.
@@ -953,6 +954,10 @@ export default {
       }
 
       this.loadContestProblemNavigation(forceLoadNavigation).catch(() => {})
+      this.loadProblemSet({
+        setID: this.routeProblemSetID,
+        force: forceLoadNavigation,
+      }).catch(() => {})
       const requestSeq = ++this.problemRequestSeq
 
       this.contestID = this.$route.params.contestID
@@ -1135,6 +1140,20 @@ export default {
         },
       })
     },
+    goNavigatorProblem(problemID) {
+      if (this.isContestProblem) {
+        this.goContestProblem(problemID)
+        return
+      }
+      if (String(problemID) === String(this.problemID)) {
+        return
+      }
+      this.$router.replace({
+        name: "problem-details",
+        params: { problemID },
+        query: { set: this.routeProblemSetID },
+      })
+    },
     goContestProblemList() {
       if (!this.contestID) {
         return
@@ -1243,7 +1262,7 @@ export default {
               clearTimeout(this.refreshStatus)
               this.init({
                 restoreCode: false,
-                forceLoadNavigation: this.isContestProblem,
+                forceLoadNavigation: this.showProblemNavigator,
               })
             } else {
               this.refreshStatus = setTimeout(checkStatus, 2000)
@@ -1383,6 +1402,7 @@ export default {
   computed: {
     ...mapState({
       contestProblems: (state) => state.contest.contestProblems,
+      problemSetLoading: (state) => state.problemSet.problemSetLoading,
     }),
     leftPaneTabLabel() {
       const labelKeys = {
@@ -1405,12 +1425,28 @@ export default {
       "contestStatus",
       "isDarkMode",
       "profile",
+      "routeProblemSetID",
+      "isProblemSetProblem",
+      "problemSetProblems",
     ]),
     contest() {
       return this.$store.state.contest.contest
     },
     isContestProblem() {
       return this.$route.name === "contest-problem-details" && !!this.contestID
+    },
+    showProblemNavigator() {
+      return this.isContestProblem || this.isProblemSetProblem
+    },
+    navigatorProblems() {
+      return this.isContestProblem
+        ? this.contestProblems
+        : this.problemSetProblems
+    },
+    navigatorLoading() {
+      return this.isContestProblem
+        ? this.contestProblemsLoading
+        : this.problemSetLoading
     },
     contestEnded() {
       return this.contestStatus === CONTEST_STATUS.ENDED

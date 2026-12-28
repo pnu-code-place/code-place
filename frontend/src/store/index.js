@@ -2,6 +2,7 @@ import Vue from "vue"
 import Vuex from "vuex"
 import user from "./modules/user"
 import contest from "./modules/contest"
+import problemSet from "./modules/problemSet"
 import api from "@oj/api"
 import types from "./types"
 import storage from "../utils/storage"
@@ -94,6 +95,7 @@ export default new Vuex.Store({
   modules: {
     user,
     contest,
+    problemSet,
   },
   state: rootState,
   getters: rootGetters,

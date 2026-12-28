@@ -9,7 +9,20 @@
     >
       <div class="logo" @click="goHeadPage()">
         <img class="solvingLogo" src="@/assets/code-place-logo.svg" />
-        <template v-if="this.$route.name === 'problem-details'">
+        <template v-if="isProblemSetHeader">
+          <p class="pnuName contest-heading">
+            <span>문제집</span>
+            <transition name="heading-fade">
+              <span v-if="problemSetTitle" class="contest-heading-detail">
+                <span class="contest-heading-separator">-</span>
+                <span class="contest-heading-title" :title="problemSetTitle">
+                  {{ problemSetTitle }}
+                </span>
+              </span>
+            </transition>
+          </p>
+        </template>
+        <template v-else-if="this.$route.name === 'problem-details'">
           <p class="pnuName">{{ "문제 풀이" }}</p>
         </template>
         <template v-else>
@@ -152,8 +165,13 @@ export default {
       })
     },
     goHeadPage() {
-      if (this.$route.name === "problem-details") this.handleRoute("/problem")
-      else this.handleRoute(`/contest/${this.$route.params.contestID}/problems`)
+      if (this.isProblemSetHeader) {
+        this.handleRoute(`/problem-set/${this.routeProblemSetID}`)
+      } else if (this.$route.name === "problem-details") {
+        this.handleRoute("/problem")
+      } else {
+        this.handleRoute(`/contest/${this.$route.params.contestID}/problems`)
+      }
     },
     openProblemSettings(event) {
       const rect = event.currentTarget.getBoundingClientRect()
@@ -183,6 +201,8 @@ export default {
       "contestLoaded",
       "countdown",
       "countdownParts",
+      "routeProblemSetID",
+      "isProblemSetProblem",
     ]),
     ...mapGetters(["profile"]),
     activeMenu() {
@@ -196,6 +216,16 @@ export default {
         this.$route.name === "problem-details" ||
         this.$route.name === "contest-problem-details"
       )
+    },
+    // 문제집을 불러오기 전에도 주소만 보고 "문제집"을 띄워 제목이 바뀌지 않게 한다
+    isProblemSetHeader() {
+      if (!this.routeProblemSetID) return false
+      const loadedFor = this.$store.state.problemSet.problemSetID
+      return loadedFor !== this.routeProblemSetID || this.isProblemSetProblem
+    },
+    problemSetTitle() {
+      const problemSet = this.$store.state.problemSet.problemSet
+      return this.isProblemSetProblem && problemSet ? problemSet.title : ""
     },
     contestTitle() {
       return (this.$store.state.contest.contest || {}).title || ""
@@ -278,6 +308,8 @@ export default {
       font-weight: 600;
       line-height: 20px;
       white-space: nowrap;
+      // Noto Sans KR 한글이 줄 상자 중앙보다 1px 정도 아래에 그려져 로고와 맞춘다
+      transform: translateY(-1px);
     }
   }
 
@@ -294,6 +326,21 @@ export default {
     flex: 0 0 auto;
     color: #94a3b8;
     font-weight: 500;
+  }
+
+  .contest-heading-detail {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .heading-fade-enter-active {
+    transition: opacity 0.2s ease;
+  }
+
+  .heading-fade-enter {
+    opacity: 0;
   }
 
   .contest-heading-title {
