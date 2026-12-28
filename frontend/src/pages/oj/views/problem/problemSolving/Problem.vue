@@ -1160,7 +1160,6 @@ export default {
       alert(this.code)
     },
     goAsk() {
-      this.track("ask_nudge_click")
       this.leftPainActiveTab = "community"
       this.showAskNudge = false
     },
@@ -1223,8 +1222,6 @@ export default {
         // 如果之前的提交状态检查还没有停止,则停止,否则将会失去timeout的引用造成无限请求
         clearTimeout(this.refreshStatus)
       }
-      // 채점 중 다른 문제로 이동해도 제출한 문제로 기록
-      const submittedProblemId = this.problemID
       const checkStatus = () => {
         let id = this.submissionId
         api.getSubmission(id).then(
@@ -1238,9 +1235,6 @@ export default {
               this.lastSubmissionId = id
               // 통과(Accepted=0)하지 못한 결과면 질문 유도 넛지 표시 (대회에서는 질문 기능 자체가 없으므로 제외)
               this.showAskNudge = !this.isContestProblem && this.result.result !== 0
-              if (this.showAskNudge) {
-                this.track("ask_nudge_show", { problem_id: submittedProblemId })
-              }
 
               if (this.result.result === 0 && !this.isContestProblem) {
                 this.notifyCodePlaceHub(this.result)
