@@ -422,9 +422,6 @@ export default {
       problemLoading: false,
       contestProblemsLoading: false,
       loadedContestProblemNavigationFor: "",
-      problemSetProblems: [],
-      problemSetLoading: false,
-      loadedProblemSetFor: "",
       problemRequestSeq: 0,
       problemZoomPercent: 100,
       minProblemZoom: 80,
@@ -501,6 +498,7 @@ export default {
       "changeDomTitle",
       "changeProblemSolvingTheme",
       "getContestProblems",
+      "loadProblemSet",
     ]),
     setRouteParams(route = this.$route) {
       this.contestID = route.params.contestID
@@ -940,36 +938,6 @@ export default {
         },
       )
     },
-    loadProblemSetNavigation(force = false) {
-      const setID = this.problemSetID
-      if (!setID) {
-        this.problemSetProblems = []
-        this.problemSetLoading = false
-        this.loadedProblemSetFor = ""
-        return Promise.resolve()
-      }
-      if (!force && this.loadedProblemSetFor === setID) {
-        return Promise.resolve()
-      }
-      this.problemSetLoading = true
-      return api.getProblemSet(setID).then(
-        (res) => {
-          if (setID !== this.problemSetID) return
-          this.problemSetLoading = false
-          this.problemSetProblems = res.data.data.problems.map(
-            (problem, index) => ({ ...problem, set_order: index + 1 }),
-          )
-          this.loadedProblemSetFor = setID
-        },
-        (err) => {
-          if (setID !== this.problemSetID) return
-          this.problemSetLoading = false
-          this.problemSetProblems = []
-          this.loadedProblemSetFor = ""
-          throw err
-        },
-      )
-    },
     init(options = {}) {
       const {
         resetState = false,
@@ -986,7 +954,10 @@ export default {
       }
 
       this.loadContestProblemNavigation(forceLoadNavigation).catch(() => {})
-      this.loadProblemSetNavigation(forceLoadNavigation).catch(() => {})
+      this.loadProblemSet({
+        setID: this.routeProblemSetID,
+        force: forceLoadNavigation,
+      }).catch(() => {})
       const requestSeq = ++this.problemRequestSeq
 
       this.contestID = this.$route.params.contestID
@@ -1180,7 +1151,7 @@ export default {
       this.$router.replace({
         name: "problem-details",
         params: { problemID },
-        query: { set: this.problemSetID },
+        query: { set: this.routeProblemSetID },
       })
     },
     goContestProblemList() {
@@ -1431,6 +1402,7 @@ export default {
   computed: {
     ...mapState({
       contestProblems: (state) => state.contest.contestProblems,
+      problemSetLoading: (state) => state.problemSet.problemSetLoading,
     }),
     leftPaneTabLabel() {
       const labelKeys = {
@@ -1453,24 +1425,15 @@ export default {
       "contestStatus",
       "isDarkMode",
       "profile",
+      "routeProblemSetID",
+      "isProblemSetProblem",
+      "problemSetProblems",
     ]),
     contest() {
       return this.$store.state.contest.contest
     },
     isContestProblem() {
       return this.$route.name === "contest-problem-details" && !!this.contestID
-    },
-    problemSetID() {
-      if (this.$route.name !== "problem-details") return ""
-      return this.$route.query.set ? String(this.$route.query.set) : ""
-    },
-    // 문제집에 없는 문제로 들어오면 패널을 띄우지 않는다
-    isProblemSetProblem() {
-      if (!this.problemSetID) return false
-      if (this.problemSetLoading && !this.problemSetProblems.length) return true
-      return this.problemSetProblems.some(
-        (problem) => String(problem._id) === String(this.problemID),
-      )
     },
     showProblemNavigator() {
       return this.isContestProblem || this.isProblemSetProblem
