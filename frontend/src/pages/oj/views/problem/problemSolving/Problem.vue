@@ -729,10 +729,18 @@ export default {
         sp.updatePaneComponents()
       }
     },
+    // 대회 문제면 contest_id를 붙여 GA4 이벤트 전송
+    track(name, params = {}) {
+      trackEvent(name, {
+        problem_id: this.problemID,
+        ...(this.isContestProblem
+          ? { contest_id: String(this.contestID) }
+          : {}),
+        ...params,
+      })
+    },
     openAIAssistant() {
-      if (!this.isContestProblem) {
-        trackEvent("ai_assistant_open", { problem_id: this.problemID })
-      }
+      this.track("ai_assistant_open")
       this.syncLastPaneSizes()
       this.aiAssistantVisible = true
       this.paneSizes = this.computePaneSizes()
@@ -1292,11 +1300,11 @@ export default {
     // 문제 화면을 열 때마다 첫 사용자 입력 1번만 보낸다
     onUserCodeInput() {
       this.languageAutoPicked = false
-      if (this.codeInputTracked || this.isContestProblem) {
+      if (this.codeInputTracked) {
         return
       }
       this.codeInputTracked = true
-      trackEvent("code_input_start", { problem_id: this.problemID })
+      this.track("code_input_start")
     },
     submitCode() {
       if (this.code.trim() === "") {
@@ -1320,16 +1328,13 @@ export default {
         this.statusVisible = true
         // 응답 전에 다른 문제로 이동해도 제출한 문제로 기록되도록 미리 저장
         const submittedProblemId = this.problemID
-        const isContestSubmission = this.isContestProblem
         api.submitCode(data).then(
           (res) => {
             this.submissionId = res.data.data && res.data.data.submission_id
-            if (!isContestSubmission) {
-              trackEvent("submit", {
-                problem_id: submittedProblemId,
-                language: data.language,
-              })
-            }
+            this.track("submit", {
+              problem_id: submittedProblemId,
+              language: data.language,
+            })
             // 定时检查状态
             this.submitting = false
             this.submissionExists = true

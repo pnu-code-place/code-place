@@ -37,7 +37,7 @@
         <p class="empty-title">{{ $t("m.AI_Assistant_Empty_Welcome") }}</p>
       </div>
 
-      <div v-else class="messages-list">
+      <div v-else class="messages-list" @copy="onAnswerCopy">
         <div
           v-for="(msg, index) in renderMessages"
           :key="msg.id || index"
@@ -420,6 +420,23 @@ export default {
       this.$emit("close")
     },
 
+    // 대회 문제면 contest_id를 붙인 GA4 매개변수
+    trackParams() {
+      return {
+        problem_id: this.problemID,
+        ...(this.isContestMode ? { contest_id: String(this.contestID) } : {}),
+      }
+    },
+
+    // AI 답변 안에서 복사한 경우만 보낸다
+    onAnswerCopy() {
+      const node = window.getSelection().anchorNode
+      const el = node && (node.nodeType === 1 ? node : node.parentElement)
+      if (el && el.closest(".assistant-turn")) {
+        trackEvent("ai_answer_copy", this.trackParams())
+      }
+    },
+
     focusInput() {
       if (this.$refs.inputArea) {
         this.$refs.inputArea.focus()
@@ -501,8 +518,9 @@ export default {
       if (!this.canSend) return
       const text = this.questionInput.trim()
       // 답변 도착 전에 다른 문제로 이동해도 질문한 문제로 기록되도록 미리 저장
-      const askedProblemId = this.problemID
-      const isContestQuestion = this.isContestMode
+      const trackParams = this.trackParams()
+      // 서버는 오류 뒤에도 done을 보낸다. 실패한 질문은 답변 받음으로 세지 않는다
+      let failed = false
 
       this.closeStream()
       this.isLoading = true
@@ -545,6 +563,7 @@ export default {
           this.scrollToBottom()
         },
         "app-error": (payload) => {
+          failed = true
           if (this.messages[assistantIndex]) {
             this.messages[assistantIndex].thinking = false
             this.messages[assistantIndex].error = true
@@ -559,8 +578,8 @@ export default {
           this.scrollToBottom()
         },
         done: () => {
-          if (!isContestQuestion) {
-            trackEvent("ai_assistant_question", { problem_id: askedProblemId })
+          if (!failed) {
+            trackEvent("ai_assistant_question", trackParams)
           }
           this.isLoading = false
           this.closeStream()
