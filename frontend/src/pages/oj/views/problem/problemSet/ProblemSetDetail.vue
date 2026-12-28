@@ -73,15 +73,19 @@ const PAGE_SIZES = [15, 30, 50, 100, 200]
 
 const DIFFICULTY_ORDER = { VeryLow: 1, Low: 2, Mid: 3, High: 4, VeryHigh: 5 }
 
-const SORT_VALUES = {
-  id: (problem) => new Date(problem.create_time).getTime(),
-  difficulty: (problem) => DIFFICULTY_ORDER[problem.difficulty] || 0,
-  accepted: (problem) => problem.accepted_number,
-  ac_rate: (problem) =>
-    problem.submission_number
-      ? problem.accepted_number / problem.submission_number
-      : 0,
-}
+// 주소의 sort 값으로 꺼내므로 constructor 같은 Object 기본 속성이 걸리지 않게 Map을 쓴다
+const SORT_VALUES = new Map([
+  ["id", (problem) => new Date(problem.create_time).getTime()],
+  ["difficulty", (problem) => DIFFICULTY_ORDER[problem.difficulty] || 0],
+  ["accepted", (problem) => problem.accepted_number],
+  [
+    "ac_rate",
+    (problem) =>
+      problem.submission_number
+        ? problem.accepted_number / problem.submission_number
+        : 0,
+  ],
+])
 
 export default {
   name: "ProblemSetDetail",
@@ -134,7 +138,7 @@ export default {
     sortedProblems() {
       if (!this.sort) return this.problems
       const cut = this.sort.lastIndexOf("_")
-      const value = SORT_VALUES[this.sort.slice(0, cut)]
+      const value = SORT_VALUES.get(this.sort.slice(0, cut))
       if (!value) return this.problems
       const sign = this.sort.slice(cut + 1) === "asc" ? 1 : -1
       return [...this.problems].sort((a, b) => sign * (value(a) - value(b)))
