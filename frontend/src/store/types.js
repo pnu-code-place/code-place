@@ -24,4 +24,8 @@ export default keyMirror({
   CHANGE_CONTEST_RANK_LIMIT: null,
   CONTEST_ACCESS: null,
   CLEAR_CONTEST: null,
+
+  START_PROBLEM_SET_LOADING: null,
+  CHANGE_PROBLEM_SET: null,
+  CLEAR_PROBLEM_SET: null,
 })

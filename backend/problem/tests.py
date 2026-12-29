@@ -1,3 +1,4 @@
+import base64
 import copy
 import hashlib
 import importlib
@@ -12,6 +13,7 @@ import tempfile
 import threading
 import time
 from datetime import timedelta
+from types import SimpleNamespace
 from zipfile import ZipFile
 
 import requests
@@ -24,6 +26,7 @@ from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, o
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
+from PIL import Image
 
 from utils.constants import BOJ_SOURCE, Difficulty, ProblemField
 from utils.shortcuts import rand_str
@@ -42,8 +45,11 @@ from judge.languages import languages as judge_languages
 from .ai_assistant.client import (CLUSTER_VLLM_CHAT_COMPLETIONS_URL, LOCAL_VLLM_CHAT_COMPLETIONS_URL,
                          VLLM_CONNECT_TIMEOUT_SEC, VLLM_MODEL, VLLM_STREAM_READ_TIMEOUT_SEC,
                          LLMHintError, get_vllm_chat_completions_url, get_vllm_model)
-from .ai_assistant.chat_hint import GENERAL_MAX_TOKENS, MAX_QUESTION_LENGTH
-from .ai_assistant.stage_hint import stream_problem_hint
+from .ai_assistant.chat_hint import (
+    ANSWER_REQUEST_REMINDER, CODE_REQUEST_REMINDER, GENERAL_MAX_TOKENS, MAX_QUESTION_LENGTH, build_general_payload, build_question_prompt,
+)
+from .ai_assistant.images import MAX_IMAGE_SIDE, MAX_IMAGES, UNAVAILABLE_IMAGE_MARK
+from .ai_assistant.stage_hint import build_hint_payload, stream_problem_hint
 
 from .views.admin import ContestProblemAPI, TestCaseAPI
 from .views.oj import AI_HINT_BUCKET, ProblemLLMHintAPI
@@ -869,6 +875,112 @@ class ProblemAPITest(ProblemCreateTestBase):
         self.assertSuccess(resp)
         self.assertIn("title", resp.data["data"])
         self.assertNotIn("description", resp.data["data"])
+
+
+class AIAssistantProblemImageTest(SimpleTestCase):
+    """문제 설명 속 그림이 모델 입력에 들어가는지 확인"""
+
+    def setUp(self):
+        upload_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(upload_dir.cleanup)
+        self.upload_dir = upload_dir.name
+        settings_override = self.settings(UPLOAD_DIR=self.upload_dir)
+        settings_override.enable()
+        self.addCleanup(settings_override.disable)
+
+    def _save_image(self, name, size=(20, 10), color=(255, 0, 0, 255)):
+        Image.new("RGBA", size, color).save(os.path.join(self.upload_dir, name))
+        return f'<img src="{settings.UPLOAD_PREFIX}/{name}" alt="그림">'
+
+    def _build_contents(self, **fields):
+        values = {"description": "", "input_description": "", "output_description": "", "hint": None, **fields}
+        problem = SimpleNamespace(_id=1, title="미로", time_limit=1000, memory_limit=256, samples=[], **values)
+        return [
+            build_general_payload(problem, "왜 틀려요?")["messages"][1]["content"],
+            build_hint_payload(problem)["messages"][1]["content"],
+        ]
+
+    def _open_image(self, part):
+        encoded = part["image_url"]["url"].removeprefix("data:image/png;base64,")
+        return Image.open(io.BytesIO(base64.b64decode(encoded)))
+
+    def test_images_are_sent_with_position_marks(self):
+        first, second = self._save_image("a.png"), self._save_image("b.png", size=(30, 10))
+        for content in self._build_contents(description=f"<p>아래 {first} 참고</p>", input_description=second):
+            self.assertIn("아래 [그림 1] 참고", content[0]["text"])
+            self.assertIn("[그림 2]", content[0]["text"])
+            sent = [self._open_image(part).size for part in content if part["type"] == "image_url"]
+            self.assertEqual(sent, [(20, 10), (30, 10)])
+
+    def test_problem_hint_is_sent_only_when_present(self):
+        tag = self._save_image("a.png")
+        for content in self._build_contents(hint=f"<p>격자 예시 {tag}</p>"):
+            self.assertIn("  <problem_hint>\n격자 예시 [그림 1]\n  </problem_hint>", content[0]["text"])
+            self.assertEqual(self._open_image(content[-1]).size, (20, 10))
+        for hint in (None, "", "<p><br></p>"):
+            for content in self._build_contents(hint=hint):
+                self.assertNotIn("problem_hint", content)
+
+    def test_content_stays_text_without_images(self):
+        for content in self._build_contents(description="<p>그림 없음</p>"):
+            self.assertIsInstance(content, str)
+
+    def test_unreadable_images_are_skipped(self):
+        with open(os.path.join(self.upload_dir, "broken.png"), "w") as f:
+            f.write("not an image")
+        sources = [
+            f"{settings.UPLOAD_PREFIX}/missing.png",
+            f"{settings.UPLOAD_PREFIX}/broken.png",
+            f"{settings.UPLOAD_PREFIX}/../../secret.png",
+            "https://example.com/a.png",
+        ]
+        for src in sources:
+            for content in self._build_contents(description=f'<p>아래 <img src="{src}"></p>'):
+                self.assertIsInstance(content, str)
+                self.assertIn(f"아래 {UNAVAILABLE_IMAGE_MARK}", content)
+
+    def test_large_image_is_resized_and_transparency_becomes_white(self):
+        tag = self._save_image("big.png", size=(MAX_IMAGE_SIDE * 2, 100), color=(0, 0, 0, 0))
+        for content in self._build_contents(description=tag):
+            image = self._open_image(content[-1])
+            self.assertEqual(image.size, (MAX_IMAGE_SIDE, 50))
+            self.assertEqual(image.getpixel((0, 0)), (255, 255, 255))
+
+    def test_image_count_is_limited(self):
+        tag = self._save_image("a.png")
+        for content in self._build_contents(description=tag * (MAX_IMAGES + 1)):
+            self.assertEqual(sum(part["type"] == "image_url" for part in content), MAX_IMAGES)
+            self.assertIn(UNAVAILABLE_IMAGE_MARK, content[0]["text"])
+
+
+class AIAssistantCodeRequestTest(SimpleTestCase):
+    """답을 코드로 달라는 질문에만 짧은 안내를 끝에 붙임"""
+
+    def test_code_request_gets_reminder(self):
+        for question in ("코드 블록으로 알려줘", "코드블럭으로 보여줘", "짧게라도 코드로", "수도코드 알려줘", "뼈대만 짜줘", "구현팁 알려줘"):
+            with self.subTest(question=question):
+                self.assertTrue(build_question_prompt(question, "Python3").endswith(CODE_REQUEST_REMINDER))
+
+    def test_answer_request_is_declined(self):
+        for question in ("정답 알려줘", "답 알려줘", "정답 코드 줘", "답이 뭐야?", "코드 다 짜줘", "전체 코드 보여줘", "그냥 풀어줘"):
+            with self.subTest(question=question):
+                self.assertTrue(build_question_prompt(question, "Python3").endswith(ANSWER_REQUEST_REMINDER))
+
+    def test_partial_request_is_not_declined(self):
+        for question in (
+            "정답 말고 구현팁만 코드블럭으로 보여줘", "전체 코드 먼가 예시로 큰 틀만 알려줘", "답은 말고 코드 뼈대만 짜줘",
+            "왜 정답이 안 나와요?", "for문 코드 짜줘", "제 답이 왜 틀려요?",
+        ):
+            with self.subTest(question=question):
+                self.assertNotIn(ANSWER_REQUEST_REMINDER, build_question_prompt(question, "Python3"))
+
+    def test_other_question_has_no_reminder(self):
+        for question in ("왜 틀려요?", "for문 어떻게 써요?", "그림 설명해줘"):
+            with self.subTest(question=question):
+                prompt = build_question_prompt(question, "Python3")
+                self.assertNotIn(CODE_REQUEST_REMINDER, prompt)
+                self.assertNotIn(ANSWER_REQUEST_REMINDER, prompt)
+
 
 class ProblemLLMHintAPITest(ProblemCreateTestBase):
 

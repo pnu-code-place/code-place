@@ -56,9 +56,7 @@
               >
                 <Icon type="minus-round" />
               </button>
-              <span class="settings-control-value">
-                {{ codeFontSize }}px
-              </span>
+              <span class="settings-control-value"> {{ codeFontSize }}px </span>
               <button
                 type="button"
                 class="settings-step-button"
@@ -116,21 +114,21 @@
         :size="paneSizes[0]"
         :min-size="problemPaneCollapsed ? 0 : 15"
         :class="{
-          'problem-pane-with-navigator': isContestProblem,
+          'problem-pane-with-navigator': showProblemNavigator,
           'problem-pane-collapsed': problemPaneCollapsed,
         }"
       >
         <div
           class="left-pain-wrapper"
-          :class="{ 'has-contest-navigator': isContestProblem }"
+          :class="{ 'has-contest-navigator': showProblemNavigator }"
         >
           <ContestProblemNavigator
-            v-if="isContestProblem"
-            :contestID="contestID"
+            v-if="showProblemNavigator"
             :problemID="problemID"
-            :problems="contestProblems"
-            :loading="contestProblemsLoading"
-            @navigate="goContestProblem"
+            :problems="navigatorProblems"
+            :loading="navigatorLoading"
+            :labelKey="isContestProblem ? 'contest_label' : 'set_order'"
+            @navigate="goNavigatorProblem"
           />
           <!-- 접힌 문제 패널, 대회 문제 목록은 그대로 둠 -->
           <button
@@ -184,7 +182,9 @@
                 {{ $t("m.Problem_Ask_Nudge") }}
               </span>
               <div class="ask-nudge-actions">
-                <button class="ask-nudge-go" @click="goAsk">{{ $t("m.Problem_Ask_Nudge_Go") }}</button>
+                <button class="ask-nudge-go" @click="goAsk">
+                  {{ $t("m.Problem_Ask_Nudge_Go") }}
+                </button>
                 <button
                   class="ask-nudge-close"
                   :aria-label="$t('m.Problem_Ask_Nudge_Close')"
@@ -372,6 +372,7 @@ export default {
       code: "",
       language: "",
       codePerLanguage: {},
+      acceptedCodes: {},
       languages: {
         type: Array,
         default: () => {
@@ -451,7 +452,7 @@ export default {
   },
   mounted() {
     this.$store.commit(types.CHANGE_CONTEST_ITEM_VISIBLE, { menu: false })
-    this.init()
+    this.init({ forceLoadNavigation: true })
     this.registerBeforeUnload()
     window.addEventListener("open-problem-settings", this.openSettingsModal)
     window.addEventListener("resize", this.closeSettingsPopover)
@@ -498,6 +499,7 @@ export default {
       "changeDomTitle",
       "changeProblemSolvingTheme",
       "getContestProblems",
+      "loadProblemSet",
     ]),
     setRouteParams(route = this.$route) {
       this.contestID = route.params.contestID
@@ -535,6 +537,7 @@ export default {
       this.code = ""
       this.language = ""
       this.codePerLanguage = {}
+      this.acceptedCodes = {}
       this.submissionId = ""
       this.submitted = false
       this.result = { result: 9 }
@@ -577,9 +580,11 @@ export default {
         document.addEventListener("touchend", release)
       }
       sp.$el.addEventListener("mousedown", markActiveSplitter)
-      sp.$el.addEventListener("touchstart", markActiveSplitter, { passive: true })
+      sp.$el.addEventListener("touchstart", markActiveSplitter, {
+        passive: true,
+      })
 
-      sp.calculatePanesSize = function(drag) {
+      sp.calculatePanesSize = function (drag) {
         const splitterIndex = this.touch.activeSplitter
         if (splitterIndex === null || splitterIndex === undefined) return
         const paneBefore = this.panes[splitterIndex]
@@ -599,23 +604,39 @@ export default {
         const sharedSpace = 100 - prevPanesSize - nextPanesSize
         if (sharedSpace <= 0) return
 
-        const containerSize = this.container[this.horizontal ? "clientHeight" : "clientWidth"]
+        const containerSize =
+          this.container[this.horizontal ? "clientHeight" : "clientWidth"]
         let dragPos = drag[this.horizontal ? "y" : "x"]
         if (this.rtl && !this.horizontal) dragPos = containerSize - dragPos
         const dragPercentage = (dragPos * 100) / containerSize
 
         let newBeforeSize = dragPercentage - prevPanesSize
 
-        const minBefore = paneBefore.min !== undefined && paneBefore.min !== null ? paneBefore.min : 15
-        const maxBefore = paneBefore.max !== undefined && paneBefore.max !== null ? paneBefore.max : 85
-        const minAfter = paneAfter.min !== undefined && paneAfter.min !== null ? paneAfter.min : 15
-        const maxAfter = paneAfter.max !== undefined && paneAfter.max !== null ? paneAfter.max : 85
+        const minBefore =
+          paneBefore.min !== undefined && paneBefore.min !== null
+            ? paneBefore.min
+            : 15
+        const maxBefore =
+          paneBefore.max !== undefined && paneBefore.max !== null
+            ? paneBefore.max
+            : 85
+        const minAfter =
+          paneAfter.min !== undefined && paneAfter.min !== null
+            ? paneAfter.min
+            : 15
+        const maxAfter =
+          paneAfter.max !== undefined && paneAfter.max !== null
+            ? paneAfter.max
+            : 85
 
         const minAllowedBefore = Math.max(minBefore, sharedSpace - maxAfter)
         const maxAllowedBefore = Math.min(maxBefore, sharedSpace - minAfter)
 
         if (minAllowedBefore <= maxAllowedBefore) {
-          newBeforeSize = Math.max(minAllowedBefore, Math.min(maxAllowedBefore, newBeforeSize))
+          newBeforeSize = Math.max(
+            minAllowedBefore,
+            Math.min(maxAllowedBefore, newBeforeSize),
+          )
         }
 
         const newAfterSize = sharedSpace - newBeforeSize
@@ -626,7 +647,7 @@ export default {
         this.updatePaneComponents()
       }
 
-      sp.resetPaneSizes = function(changedPanes = {}) {
+      sp.resetPaneSizes = function (changedPanes = {}) {
         const sizes = vm.computePaneSizes()
         if (this.panes.length === sizes.length) {
           sizes.forEach((size, i) => (this.panes[i].size = size))
@@ -642,7 +663,7 @@ export default {
         if (this.ready) {
           this.$emit(
             "resized",
-            this.panes.map((p) => ({ min: p.min, max: p.max, size: p.size }))
+            this.panes.map((p) => ({ min: p.min, max: p.max, size: p.size })),
           )
         }
       }
@@ -650,7 +671,10 @@ export default {
     refreshEditor() {
       this.$nextTick(() => {
         if (this.$refs.myCm) {
-          if (this.$refs.myCm.codemirror && typeof this.$refs.myCm.codemirror.refresh === "function") {
+          if (
+            this.$refs.myCm.codemirror &&
+            typeof this.$refs.myCm.codemirror.refresh === "function"
+          ) {
             this.$refs.myCm.codemirror.refresh()
           } else if (
             this.$refs.myCm.$refs &&
@@ -678,7 +702,7 @@ export default {
       return (px / this.getSplitpanesWidth()) * 100
     },
     getCollapsedLeftSize() {
-      const navWidth = this.isContestProblem ? CONTEST_NAVIGATOR_WIDTH : 0
+      const navWidth = this.showProblemNavigator ? CONTEST_NAVIGATOR_WIDTH : 0
       return this.pxToPaneSize(COLLAPSED_PROBLEM_PANE_WIDTH + navWidth)
     },
     // AI 조교가 열린 상태의 [문제, 코드, AI] 비율.
@@ -709,7 +733,10 @@ export default {
       }
       const left = Math.max(
         MIN_PANE_SIZE,
-        Math.min(100 - MIN_PANE_SIZE, this.lastLeftPaneSize || DEFAULT_LEFT_PANE_SIZE),
+        Math.min(
+          100 - MIN_PANE_SIZE,
+          this.lastLeftPaneSize || DEFAULT_LEFT_PANE_SIZE,
+        ),
       )
       return [left, 100 - left]
     },
@@ -729,10 +756,18 @@ export default {
         sp.updatePaneComponents()
       }
     },
+    // 대회 문제면 contest_id를 붙여 GA4 이벤트 전송
+    track(name, params = {}) {
+      trackEvent(name, {
+        problem_id: this.problemID,
+        ...(this.isContestProblem
+          ? { contest_id: String(this.contestID) }
+          : {}),
+        ...params,
+      })
+    },
     openAIAssistant() {
-      if (!this.isContestProblem) {
-        trackEvent("ai_assistant_open", { problem_id: this.problemID })
-      }
+      this.track("ai_assistant_open")
       this.syncLastPaneSizes()
       this.aiAssistantVisible = true
       this.paneSizes = this.computePaneSizes()
@@ -855,14 +890,20 @@ export default {
         return
       }
       const key = buildProblemCodeKey(this.problem.id)
-      if (this.isUntouchedCode(this.problem, this.language, this.code)) {
+      // 언어별로 작성 중인 코드를 모두 저장한다 (템플릿 그대로인 언어는 제외)
+      const codes = { ...this.codePerLanguage, [this.language]: this.code }
+      Object.keys(codes).forEach((lang) => {
+        if (!lang || this.isUntouchedCode(this.problem, lang, codes[lang])) {
+          delete codes[lang]
+        }
+      })
+      const languages = Object.keys(codes)
+      if (!languages.length) {
         storage.remove(key)
         return
       }
-      storage.set(key, {
-        code: this.code,
-        language: this.language,
-      })
+      const language = codes[this.language] ? this.language : languages[0]
+      storage.set(key, { code: codes[language], language, codes })
     },
     restoreCurrentCode(problem) {
       const key = buildProblemCodeKey(problem.id)
@@ -887,10 +928,36 @@ export default {
         storage.remove(key)
         return false
       }
+      this.codePerLanguage = { ...problemCode.codes }
       this.language = problemCode.language
       this.code = problemCode.code
       this.languageAutoPicked = false
       return true
+    },
+    async loadAcceptedCodes(problem, requestSeq) {
+      if (problem.my_status !== 0) {
+        return null
+      }
+      try {
+        const params = { myself: "1", problem_id: problem._id, result: "0" }
+        if (this.contestID) params.contest_id = this.contestID
+        const list = await api.getSubmissionList(0, 50, params)
+        const latestIds = {}
+        list.data.data.results.forEach(({ id, language }) => {
+          if (!latestIds[language]) latestIds[language] = id
+        })
+        const entries = await Promise.all(
+          Object.entries(latestIds).map(async ([language, id]) => {
+            const res = await api.getSubmission(id)
+            return [language, res.data.data.code]
+          }),
+        )
+        if (requestSeq !== this.problemRequestSeq) return null
+        this.acceptedCodes = Object.fromEntries(entries)
+        return entries.length ? entries[0][0] : null
+      } catch (e) {
+        return null
+      }
     },
     applyProblemTemplate() {
       this.language = pickInitialCodeLanguage(
@@ -945,6 +1012,10 @@ export default {
       }
 
       this.loadContestProblemNavigation(forceLoadNavigation).catch(() => {})
+      this.loadProblemSet({
+        setID: this.routeProblemSetID,
+        force: forceLoadNavigation,
+      }).catch(() => {})
       const requestSeq = ++this.problemRequestSeq
 
       this.contestID = this.$route.params.contestID
@@ -977,17 +1048,32 @@ export default {
           problem.languages = problem.languages.sort()
           this.problem = problem
 
-          if (restoreCode && !this.restoreCurrentCode(problem)) {
-            this.waitForProfile().then(() => {
-              if (requestSeq !== this.problemRequestSeq || this.language) {
+          if (restoreCode) {
+            const hasDraft = this.restoreCurrentCode(problem)
+            this.loadAcceptedCodes(problem, requestSeq).then((latest) => {
+              if (requestSeq !== this.problemRequestSeq || hasDraft) {
                 return
               }
-              const typedCode = this.code
-              this.applyProblemTemplate()
-              if (typedCode) {
-                this.code = typedCode
-                this.languageAutoPicked = false
+              // 임시 저장한 코드가 없으면 마지막 정답 코드, 그것도 없으면 템플릿
+              if (!this.code && !this.language) {
+                if (latest && problem.languages.includes(latest)) {
+                  this.language = latest
+                  this.code = this.acceptedCodes[latest]
+                  this.languageAutoPicked = false
+                  return
+                }
               }
+              this.waitForProfile().then(() => {
+                if (requestSeq !== this.problemRequestSeq || this.language) {
+                  return
+                }
+                const typedCode = this.code
+                this.applyProblemTemplate()
+                if (typedCode) {
+                  this.code = typedCode
+                  this.languageAutoPicked = false
+                }
+              })
             })
           }
         },
@@ -1027,9 +1113,19 @@ export default {
       // 현재 작성 중인 코드 저장
       this.codePerLanguage[this.language] = this.code
 
+      const written = this.codePerLanguage[newLang]
+      const accepted = this.acceptedCodes[newLang]
+
       // 변경 언어로 작성된 코드가 존재 하는 경우
-      if (this.codePerLanguage[newLang] !== undefined) {
-        this.code = this.codePerLanguage[newLang]
+      if (
+        written !== undefined &&
+        !(accepted && this.isUntouchedCode(this.problem, newLang, written))
+      ) {
+        this.code = written
+      }
+      // 작성 중인 코드는 없고 정답을 받은 코드가 있는 경우
+      else if (accepted) {
+        this.code = accepted
       }
       // 변경 언어로 작성된 코드가 존재하지 않음 + 변경언어 template 존재하는 경우
       else if (this.problem.template && this.problem.template[newLang]) {
@@ -1050,7 +1146,9 @@ export default {
         this.closeSettingsPopover()
         return
       }
-      this.updateSettingsPopoverPosition(event.detail && event.detail.anchorRect)
+      this.updateSettingsPopoverPosition(
+        event.detail && event.detail.anchorRect,
+      )
       this.settingsPopoverOpen = true
     },
     closeSettingsPopover() {
@@ -1125,6 +1223,20 @@ export default {
           contestID: this.contestID,
           problemID,
         },
+      })
+    },
+    goNavigatorProblem(problemID) {
+      if (this.isContestProblem) {
+        this.goContestProblem(problemID)
+        return
+      }
+      if (String(problemID) === String(this.problemID)) {
+        return
+      }
+      this.$router.replace({
+        name: "problem-details",
+        params: { problemID },
+        query: { set: this.routeProblemSetID },
       })
     },
     goContestProblemList() {
@@ -1226,7 +1338,8 @@ export default {
               this.leftPainActiveTab = "submission"
               this.lastSubmissionId = id
               // 통과(Accepted=0)하지 못한 결과면 질문 유도 넛지 표시 (대회에서는 질문 기능 자체가 없으므로 제외)
-              this.showAskNudge = !this.isContestProblem && this.result.result !== 0
+              this.showAskNudge =
+                !this.isContestProblem && this.result.result !== 0
 
               if (this.result.result === 0 && !this.isContestProblem) {
                 this.notifyCodePlaceHub(this.result)
@@ -1235,7 +1348,7 @@ export default {
               clearTimeout(this.refreshStatus)
               this.init({
                 restoreCode: false,
-                forceLoadNavigation: this.isContestProblem,
+                forceLoadNavigation: this.showProblemNavigator,
               })
             } else {
               this.refreshStatus = setTimeout(checkStatus, 2000)
@@ -1292,11 +1405,11 @@ export default {
     // 문제 화면을 열 때마다 첫 사용자 입력 1번만 보낸다
     onUserCodeInput() {
       this.languageAutoPicked = false
-      if (this.codeInputTracked || this.isContestProblem) {
+      if (this.codeInputTracked) {
         return
       }
       this.codeInputTracked = true
-      trackEvent("code_input_start", { problem_id: this.problemID })
+      this.track("code_input_start")
     },
     submitCode() {
       if (this.code.trim() === "") {
@@ -1320,16 +1433,13 @@ export default {
         this.statusVisible = true
         // 응답 전에 다른 문제로 이동해도 제출한 문제로 기록되도록 미리 저장
         const submittedProblemId = this.problemID
-        const isContestSubmission = this.isContestProblem
         api.submitCode(data).then(
           (res) => {
             this.submissionId = res.data.data && res.data.data.submission_id
-            if (!isContestSubmission) {
-              trackEvent("submit", {
-                problem_id: submittedProblemId,
-                language: data.language,
-              })
-            }
+            this.track("submit", {
+              problem_id: submittedProblemId,
+              language: data.language,
+            })
             // 定时检查状态
             this.submitting = false
             this.submissionExists = true
@@ -1378,6 +1488,7 @@ export default {
   computed: {
     ...mapState({
       contestProblems: (state) => state.contest.contestProblems,
+      problemSetLoading: (state) => state.problemSet.problemSetLoading,
     }),
     leftPaneTabLabel() {
       const labelKeys = {
@@ -1400,12 +1511,28 @@ export default {
       "contestStatus",
       "isDarkMode",
       "profile",
+      "routeProblemSetID",
+      "isProblemSetProblem",
+      "problemSetProblems",
     ]),
     contest() {
       return this.$store.state.contest.contest
     },
     isContestProblem() {
       return this.$route.name === "contest-problem-details" && !!this.contestID
+    },
+    showProblemNavigator() {
+      return this.isContestProblem || this.isProblemSetProblem
+    },
+    navigatorProblems() {
+      return this.isContestProblem
+        ? this.contestProblems
+        : this.problemSetProblems
+    },
+    navigatorLoading() {
+      return this.isContestProblem
+        ? this.contestProblemsLoading
+        : this.problemSetLoading
     },
     contestEnded() {
       return this.contestStatus === CONTEST_STATUS.ENDED
@@ -1448,7 +1575,12 @@ export default {
   },
   watch: {
     $route(to, from) {
-      if (!this.problemError.visible && from && from.params && from.params.problemID) {
+      if (
+        !this.problemError.visible &&
+        from &&
+        from.params &&
+        from.params.problemID
+      ) {
         this.saveCurrentCode()
       }
       this.init({
@@ -1806,7 +1938,9 @@ export default {
     height: 24px;
     background: rgba(160, 160, 160, 0.6);
     border-radius: 2px;
-    transition: background-color 0.15s, height 0.15s;
+    transition:
+      background-color 0.15s,
+      height 0.15s;
   }
 
   // 클릭 영역 확장
@@ -1940,7 +2074,9 @@ export default {
   color: var(--ai-assistant-close-text-color);
   font-size: 13px;
   cursor: pointer;
-  transition: background-color 0.15s, color 0.15s;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
 
   &:hover {
     background-color: var(--ai-assistant-close-hover-bg);
