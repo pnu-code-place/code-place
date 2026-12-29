@@ -90,13 +90,19 @@
             ></el-switch>
           </template>
         </el-table-column>
-        <el-table-column :label="$t('m.ProblemList_Operation')" width="120">
+        <el-table-column :label="$t('m.ProblemList_Operation')" width="180">
           <div slot-scope="{ row, $index }">
             <icon-btn
               v-if="row.id"
               :name="$t('m.ProblemSet_Preview')"
               icon="eye"
               @click.native="preview(row)"
+            ></icon-btn>
+            <icon-btn
+              v-if="form.id && row.id"
+              :name="$t('m.Icon_Edit')"
+              icon="edit"
+              @click.native="editProblem(row.id)"
             ></icon-btn>
             <icon-btn
               :name="$t('m.ProblemSet_Remove')"
@@ -155,6 +161,7 @@ export default {
   data() {
     return {
       form: emptyForm(),
+      savedForm: "",
       numberInput: "",
       searched: "",
       problems: [],
@@ -230,6 +237,7 @@ export default {
         problem_ids: data.problem_ids,
         inactive_problem_ids: data.inactive_problem_ids,
       }
+      this.savedForm = JSON.stringify(this.form)
     },
     addIds(ids) {
       this.form.problem_ids = [...new Set([...this.form.problem_ids, ...ids])]
@@ -282,6 +290,29 @@ export default {
     preview(problem) {
       this.previewProblemData = problem
       this.previewDialogVisible = true
+    },
+    async editProblem(problemId) {
+      const problemSetId = this.form.id
+      if (JSON.stringify(this.form) !== this.savedForm) {
+        try {
+          await this.$confirm(
+            this.$t("m.ProblemSet_Unsaved_Content"),
+            this.$t("m.ProblemSet_Unsaved_Title"),
+            {
+              type: "warning",
+              confirmButtonText: this.$t("m.ProblemSet_Unsaved_Confirm"),
+              cancelButtonText: this.$t("m.ProblemSet_Cancel"),
+            },
+          )
+        } catch (e) {
+          return
+        }
+      }
+      this.$router.push({
+        name: "edit-problem",
+        params: { problemId },
+        query: { problemSetId },
+      })
     },
     remove(index) {
       const [id] = this.form.problem_ids.splice(index, 1)

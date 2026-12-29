@@ -610,6 +610,9 @@
 
         <!-- 제출 -->
         <div class="submit-row">
+          <el-button v-if="problemSetId" @click="goProblemSet">{{
+            $t("m.ProblemSet_Cancel")
+          }}</el-button>
           <save @click.native="submit()">Save</save>
         </div>
       </div>
@@ -671,6 +674,7 @@ export default {
       spjMode: "",
       disableRuleType: false,
       routeName: "",
+      problemSetId: null,
       nextDisplayId: null,
       error: {
         tags: "",
@@ -682,6 +686,9 @@ export default {
   },
   mounted() {
     this.routeName = this.$route.name
+    if (this.routeName === "edit-problem") {
+      this.problemSetId = this.$route.query.problemSetId
+    }
     if (
       this.routeName === "edit-problem" ||
       this.routeName === "edit-contest-problem"
@@ -1041,6 +1048,8 @@ export default {
                 name: "contest-problem-list",
                 params: { contestId: this.$route.params.contestId },
               })
+            } else if (this.problemSetId) {
+              this.goProblemSet()
             } else {
               this.$router.push({ name: "problem-list" })
             }
@@ -1049,6 +1058,12 @@ export default {
       } finally {
         this.saving = false
       }
+    },
+    goProblemSet() {
+      this.$router.push({
+        name: "edit-problem-set",
+        params: { problemSetId: this.problemSetId },
+      })
     },
     resetProblem() {
       this.problem = JSON.parse(JSON.stringify(this.reProblem))
