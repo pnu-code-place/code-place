@@ -30,7 +30,7 @@ images:
     newTag: 9f79a4ff2908b5690b514628727d5b9e4c9ee245-dev
   - name: frontend
     newName: harbor.code-place-dev.kr/code-place-dev/frontend
-    newTag: f1c0f624e0f1ffc2249782f0fb30351e9a9ffbb9-dev
+    newTag: 22d6d856081e1ba78e4dd2d320bb0cd4860d89ea-dev
   - name: judge-server
     newName: harbor.code-place-dev.kr/code-place-dev/judge-server
     newTag: 1.0.3
