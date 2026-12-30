@@ -217,6 +217,7 @@ class Problem(models.Model):
         problem.contest = contest
         problem.contest_order = None
         problem.visible = visible
+        problem.is_bonus = False
         problem.submission_number = problem.accepted_number = 0
         problem.statistic_info = {}
         for field, value in overrides.items():

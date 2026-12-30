@@ -36,6 +36,7 @@ from ..serializers import (CreateContestProblemSerializer, CompileSPJSerializer,
                            ExportProblemSerializer, ExportProblemRequestSerialzier, UploadProblemForm,
                            ImportProblemSerializer, FPSProblemSerializer, ProblemVisibilitySerializer,
                            ContestProblemOrderSerializer)
+from ..tasks import fill_bonus_problem, replace_hidden_bonus_problems
 from ..utils import TEMPLATE_BASE, build_problem_template
 
 
@@ -298,6 +299,7 @@ class ProblemAPI(ProblemBase):
         for k, v in data.items():
             setattr(problem, k, v)
         problem.save()
+        replace_hidden_bonus_problems()
 
         problem.tags.remove(*problem.tags.all())
         for tag in tags:
@@ -322,7 +324,11 @@ class ProblemAPI(ProblemBase):
         # d = os.path.join(settings.TEST_CASE_DIR, problem.test_case_id)
         # if os.path.isdir(d):
         #     shutil.rmtree(d, ignore_errors=True)
-        problem.delete()
+        with transaction.atomic():
+            was_bonus = problem.is_bonus
+            problem.delete()
+            if was_bonus:
+                fill_bonus_problem(problem.difficulty)
         return self.success()
 
 
@@ -521,6 +527,7 @@ class ProblemVisibilityAPI(APIView):
         if not request.user.can_mgmt_all_problem():
             problems = problems.filter(created_by=request.user)
         updated = problems.update(visible=request.data["visible"])
+        replace_hidden_bonus_problems()
         return self.success({"updated": updated})
 
 
@@ -538,7 +545,9 @@ class BOJProblemHideAPI(APIView):
 
     @problem_permission_required
     def post(self, request):
-        return self.success({"updated": self.active_boj_problems(request.user).update(visible=False)})
+        updated = self.active_boj_problems(request.user).update(visible=False)
+        replace_hidden_bonus_problems()
+        return self.success({"updated": updated})
 
 
 class MakeContestProblemPublicAPIView(APIView):

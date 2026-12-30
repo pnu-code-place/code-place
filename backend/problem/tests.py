@@ -3453,3 +3453,58 @@ class ProblemSetAPITest(ProblemCreateTestBase):
         self.assertEqual(self.client.get(self.url).data["data"][0]["solved_count"], 1)
         problems = self.client.get(f"{self.url}?id={set_id}").data["data"]["problems"]
         self.assertEqual([p["my_status"] for p in problems], [None, JudgeStatus.ACCEPTED])
+
+
+class ReplaceHiddenBonusProblemTest(APITestCase):
+
+    def setUp(self):
+        self.create_school_fixtures(college_id=1, college_name="Test", department_id=1, department_name="Test")
+        self.admin = self.create_super_admin()
+        self.low = self.create(Difficulty.LOW, is_bonus=True)
+        self.mid = self.create(Difficulty.MID, is_bonus=True)
+        self.high = self.create(Difficulty.HIGH, is_bonus=True)
+        self.spare = self.create(Difficulty.MID)
+
+    def create(self, difficulty, is_bonus=False, **kwargs):
+        problem = ProblemCreateTestBase.create_problem_with_custom_field(self.admin, difficulty=difficulty, **kwargs)
+        Problem.objects.filter(id=problem.id).update(is_bonus=is_bonus)
+        return problem
+
+    def assertBonus(self, *problems):
+        self.assertEqual(set(Problem.objects.filter(is_bonus=True).values_list("id", flat=True)),
+                         {problem.id for problem in problems})
+
+    def hide(self, problem):
+        self.assertSuccess(self.client.put(self.reverse("problem_visibility_admin_api"),
+                                           data={"ids": [problem.id], "visible": False}))
+
+    def test_hiding_bonus_problem_replaces_only_that_difficulty(self):
+        self.hide(self.mid)
+        self.assertBonus(self.low, self.spare, self.high)
+
+    def test_hiding_without_candidate_only_removes_the_flag(self):
+        self.hide(self.low)
+        self.assertBonus(self.mid, self.high)
+
+    def test_hiding_other_problem_keeps_bonus_problems(self):
+        self.hide(self.spare)
+        self.assertBonus(self.low, self.mid, self.high)
+
+    def test_editing_bonus_problem_to_hidden_replaces_it(self):
+        data = copy.deepcopy(DEFAULT_PROBLEM_DATA)
+        data.update(id=self.mid.id, difficulty=Difficulty.MID, visible=False)
+        self.assertSuccess(self.client.put(self.reverse("problem_admin_api"), data=data))
+        self.assertBonus(self.low, self.spare, self.high)
+
+    def test_deleting_bonus_problem_replaces_it(self):
+        self.assertSuccess(self.client.delete(f"{self.reverse('problem_admin_api')}?id={self.mid.id}"))
+        self.assertBonus(self.low, self.spare, self.high)
+
+    def test_hiding_boj_problems_replaces_bonus_problem(self):
+        Problem.objects.filter(id=self.mid.id).update(source=BOJ_SOURCE)
+        self.assertSuccess(self.client.post(self.reverse("boj_problem_hide_admin_api"), data={}))
+        self.assertBonus(self.low, self.spare, self.high)
+
+    def test_copied_problem_does_not_keep_bonus_flag(self):
+        copied = Problem.objects.get(id=self.mid.id).copy_to(None, visible=False)
+        self.assertFalse(Problem.objects.get(id=copied.id).is_bonus)
