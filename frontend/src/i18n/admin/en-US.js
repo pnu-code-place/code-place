@@ -431,7 +431,7 @@ export const m = {
   AI_Hint_Card_Users: "사용 학생 수",
   AI_Hint_Card_Problems: "사용된 문제 수",
   AI_Hint_Card_Contests: "사용된 대회 수",
-  AI_Hint_Card_Adoption: "채택률",
+  AI_Hint_Card_Adoption: "AI 활용 비율",
   AI_Hint_Card_Adoption_Note: "문제에 손댄 {engaged}건 중 {hinted}건",
 
   AI_Hint_Top_Problems: "질문이 많은 문제",
