@@ -65,7 +65,8 @@ spec:
                 - ALL
           resources:
             requests:
-              cpu: "16"
+              # 평소 사용량은 0.1코어 미만이다. 상한(limits)은 16코어로 두어 부하가 몰리면 더 쓴다
+              cpu: "2"
               memory: 32Gi
               nvidia.com/gpu: "1"
             limits:
