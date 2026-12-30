@@ -1384,6 +1384,7 @@ export default {
         code: this.code,
       }
       if (this.contestID) data.contest_id = this.contestID
+      this.track("run", { language: data.language })
       try {
         const response = await api.runSamples(data)
         if (requestId !== this._runRequestId) return
