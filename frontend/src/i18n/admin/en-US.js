@@ -478,6 +478,7 @@ export const m = {
   Realtime_Level_Danger: "위험",
   Realtime_Detail_Range: "최근 {timeline}분, {bucket}분 단위",
   Realtime_Seconds_Unit: "초",
+  Realtime_Delta_Title: "15초 전 대비 변화",
   Realtime_AI_Questions: "AI 질문 수",
   Realtime_AI_Questions_Sub:
     "질문 학생 {users}명, 일반 {practice}건, 대회 {contest}건",

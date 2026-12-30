@@ -54,6 +54,18 @@
           </p>
           <p class="tile-value" :class="tile.level">
             {{ tile.value }}
+            <span
+              v-if="tile.delta"
+              class="delta"
+              :class="tile.delta > 0 ? 'up' : 'down'"
+              :title="$t('m.Realtime_Delta_Title')"
+              ><i
+                :class="
+                  tile.delta > 0 ? 'el-icon-caret-top' : 'el-icon-caret-bottom'
+                "
+              ></i
+              >{{ Math.abs(tile.delta) }}{{ tile.deltaUnit }}</span
+            >
             <span v-if="tile.level" class="level-tag"
               ><i class="el-icon-warning"></i> {{ levelText(tile.level) }}</span
             >
@@ -358,6 +370,8 @@ export default {
       paused: false,
       stopped: false,
       selected: null,
+      prev: null,
+      compareNext: false,
     }
   },
   mounted() {
@@ -500,11 +514,18 @@ export default {
       const ai = this.s.ai
       const done = sub.count - sub.unfinished
       const turnaround = this.s.judge.turnaround
+      const now = this.numbers(this.s)
+      const before = this.prev ? this.numbers(this.prev) : {}
+      const delta = (key) =>
+        now[key] == null || before[key] == null
+          ? null
+          : Math.round((now[key] - before[key]) * 10) / 10
       return [
         {
           key: "online",
           label: this.$t("m.Realtime_Online"),
           value: this.s.online.now,
+          delta: delta("online"),
           sub: this.$t("m.Realtime_Online_Sub", {
             logins: this.s.accounts.logins_today,
             signups: this.s.accounts.signups_today,
@@ -515,6 +536,7 @@ export default {
           key: "submissions",
           label: this.$t("m.Realtime_Submissions"),
           value: sub.count,
+          delta: delta("submissions"),
           sub: this.$t("m.Realtime_Submissions_Sub", { users: sub.users }),
           series: this.s.timeline.submissions,
           bar: true,
@@ -524,6 +546,8 @@ export default {
           label: this.$t("m.Realtime_Accept_Rate"),
           value: done ? this.pct(sub.accepted, done) + "%" : "-",
           meter: this.pct(sub.accepted, done),
+          delta: delta("accept"),
+          deltaUnit: "%p",
           sub: done
             ? this.$t("m.Realtime_Accept_Rate_Sub", {
                 done,
@@ -535,6 +559,8 @@ export default {
           key: "judge",
           label: this.$t("m.Realtime_Judge_Time"),
           value: this.seconds(turnaround.median),
+          delta: delta("judge"),
+          deltaUnit: this.$t("m.Realtime_Seconds_Unit"),
           sub:
             turnaround.max === null
               ? ""
@@ -550,6 +576,7 @@ export default {
           key: "ai",
           label: this.$t("m.Realtime_AI_Questions"),
           value: ai.questions,
+          delta: delta("ai"),
           sub: this.$t("m.Realtime_AI_Questions_Sub", {
             users: ai.users,
             practice: ai.practice,
@@ -592,6 +619,8 @@ export default {
     start() {
       clearInterval(this.timer)
       this.stopped = false
+      // 다시 시작한 직후 첫 응답은 직전 값이 15초 전 것이 아니므로 비교하지 않는다
+      this.compareNext = false
       this.fetch()
       let left = AUTO_REFRESH_MS / REFRESH_MS
       this.timer = setInterval(() => {
@@ -616,13 +645,28 @@ export default {
         .getRealtimeStatus()
         .then((res) => {
           if (seq !== this.requestSeq) return
+          this.prev = this.compareNext ? this.s : null
+          this.compareNext = true
           this.s = res.data.data
           this.failed = false
         })
         .catch(() => {
           if (seq !== this.requestSeq) return
+          this.compareNext = false
           this.failed = true
         })
+    },
+    // 카드 값 중 15초 전과 비교할 숫자. 비교할 수 없으면 null
+    numbers(s) {
+      const sub = s.submissions
+      const done = sub.count - sub.unfinished
+      return {
+        online: s.online.now,
+        submissions: sub.count,
+        accept: done ? this.pct(sub.accepted, done) : null,
+        judge: s.judge.turnaround.median,
+        ai: s.ai.questions,
+      }
     },
     toggle(tile) {
       if (!tile.series) return
@@ -855,6 +899,21 @@ export default {
 
   &.danger {
     color: #f56c6c;
+  }
+}
+
+.delta {
+  margin-left: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  vertical-align: middle;
+
+  &.up {
+    color: #f56c6c;
+  }
+
+  &.down {
+    color: #409eff;
   }
 }
 
