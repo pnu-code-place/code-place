@@ -824,7 +824,7 @@ spec:
             summary: "GPU 사용률이 높습니다"
             description: "DCGM 기준 GPU 사용률이 15분 동안 95%를 초과했습니다. 지속적인 부하에서 vLLM AI 힌트의 응답 시간이 늘어날 수 있습니다."
         - alert: GPUMemoryHigh
-          expr: max by (Hostname, gpu, UUID) (DCGM_FI_DEV_FB_USED{namespace="monitoring"} / clamp_min(DCGM_FI_DEV_FB_USED{namespace="monitoring"} + DCGM_FI_DEV_FB_FREE{namespace="monitoring"}, 1)) > 0.9
+          expr: max by (Hostname, gpu, UUID) (DCGM_FI_DEV_FB_USED{namespace="monitoring"} / clamp_min(DCGM_FI_DEV_FB_USED{namespace="monitoring"} + DCGM_FI_DEV_FB_FREE{namespace="monitoring"}, 1)) > 0.97
           for: 10m
           labels:
             severity: warning
@@ -832,7 +832,7 @@ spec:
             namespace: monitoring
           annotations:
             summary: "GPU 프레임버퍼 메모리 사용률이 높습니다"
-            description: "DCGM 기준 GPU 프레임버퍼 메모리 사용률이 10분 동안 90%를 초과했습니다. vLLM KV 캐시와 최대 시퀀스 설정을 확인해야 합니다."
+            description: "DCGM 기준 GPU 프레임버퍼 메모리 사용률이 10분 동안 97%를 초과했습니다. vLLM은 시작할 때 GPU 메모리의 90%를 미리 확보하므로 평소 90% 안팎은 정상입니다. 다른 프로세스가 GPU를 함께 쓰는지, vLLM의 gpu-memory-utilization 설정이 바뀌었는지 확인해야 합니다."
         - alert: GPUTemperatureHigh
           expr: max by (Hostname, gpu, UUID) (DCGM_FI_DEV_GPU_TEMP{namespace="monitoring"}) > 85
           for: 10m
