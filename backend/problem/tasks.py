@@ -46,6 +46,40 @@ def update_weekly_stats():
             most_difficult_problem.save(update_fields=['is_most_difficult'])
 
 
+def _pick_bonus_problem(difficulty_group, excluded_fields):
+    """Randomly pick a public, non-bonus practice problem, avoiding the given fields if possible."""
+    candidates = Problem.objects.filter(
+        difficulty__in=difficulty_group,
+        visible=True,
+        contest__isnull=True,
+    ).exclude(is_bonus=True).order_by("?")
+    return candidates.exclude(field__in=excluded_fields).first() or candidates.first()
+
+
+def fill_bonus_problem(difficulty):
+    """Select a new bonus problem if the group of `difficulty` has no visible one."""
+    group = next((group for group in DIFFICULTY_GROUPS if difficulty in group), None)
+    if group is None:
+        return
+    bonus_problems = Problem.objects.filter(is_bonus=True, visible=True, contest__isnull=True)
+    if bonus_problems.filter(difficulty__in=group).exists():
+        return
+    problem = _pick_bonus_problem(group, list(bonus_problems.values_list("field", flat=True)))
+    if problem:
+        Problem.objects.filter(id=problem.id).update(is_bonus=True)
+
+
+def replace_hidden_bonus_problems():
+    """Replace bonus problems that are no longer shown, keeping the other ones."""
+    with transaction.atomic():
+        hidden = Problem.objects.select_for_update().filter(is_bonus=True).exclude(
+            visible=True, contest__isnull=True)
+        lost = list(hidden.values_list("id", "difficulty"))
+        Problem.objects.filter(id__in=[problem_id for problem_id, _ in lost]).update(is_bonus=False)
+        for _, difficulty in lost:
+            fill_bonus_problem(difficulty)
+
+
 @celery.shared_task(**CELERY_TASK_ARGS())
 def update_bonus_problem():
     """Update bonus problems by selecting one problem from each difficulty group.
@@ -60,22 +94,7 @@ def update_bonus_problem():
 
     with transaction.atomic():
         for difficulty in DIFFICULTY_GROUPS:
-            candidate_problems = Problem.objects.filter(
-                difficulty__in=difficulty,
-                visible=True,
-                contest__isnull=True,
-            ).exclude(is_bonus=True).exclude(field__in=selected_fields)
-
-            # If no problems found in the current difficulty group, Allow field overlap
-            if not candidate_problems:
-                candidate_problems = Problem.objects.filter(
-                    difficulty__in=difficulty,
-                    visible=True,
-                    contest__isnull=True,
-                ).exclude(is_bonus=True)
-
-            # Randomly select one problem from the candidate problems
-            selected_problem = candidate_problems.order_by('?').first()
+            selected_problem = _pick_bonus_problem(difficulty, selected_fields)
 
             if selected_problem:
                 selected_problem_ids.append(selected_problem.id)
