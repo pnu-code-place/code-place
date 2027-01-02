@@ -195,12 +195,63 @@ data:
         {
           "type": "timeseries",
           "title": "Submission / Judge Outcomes",
-          "gridPos": {"x": 0, "y": 13, "w": 24, "h": 8},
+          "gridPos": {"x": 0, "y": 13, "w": 12, "h": 8},
           "datasource": "Prometheus",
           "fieldConfig": {"defaults": {"unit": "ops", "custom": {"drawStyle": "bars", "lineInterpolation": "linear", "lineWidth": 1, "fillOpacity": 70, "showPoints": "never", "barAlignment": 0, "stacking": {"mode": "normal", "group": "A"}}}},
           "targets": [
             {"expr": "sum by (namespace, scope, status) (rate(codeplace_submission_create_outcome_total{namespace=\"code-place-$environment\"}[5m]))", "legendFormat": "{{namespace}} create {{scope}} {{status}}/s"},
             {"expr": "avg by (namespace, scope, status) (rate(codeplace_judge_task_outcome_total{namespace=\"code-place-$environment\"}[5m]))", "legendFormat": "{{namespace}} judge {{scope}} {{status}}/s"}
+          ]
+        },
+        {
+          "type": "timeseries",
+          "title": "Judge Heartbeat Response Time",
+          "description": "heartbeat response는 백엔드가 heartbeat를 처리한 시간(평균, p99)입니다. successful liveness probe는 성공한 검사만의 평균 시간이며, 실패한 검사는 시간에 포함되지 않습니다. 빨간 점은 검사가 실패한 시각, 보라색 점은 채점서버 컨테이너가 재시작된 시각이며, 점의 높이는 걸린 시간이 아닙니다. 모든 값은 직전 약 1분을 기준으로 계산하며, 조회 기간이 길면 계산 구간도 길어집니다. 검사 제한 시간은 1초(빨간 선)이고, 연속 3회 실패하면 채점서버가 재시작됩니다.",
+          "gridPos": {"x": 12, "y": 13, "w": 12, "h": 8},
+          "datasource": "Prometheus",
+          "interval": "15s",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "min": 0,
+              "custom": {"drawStyle": "line", "lineInterpolation": "linear", "lineWidth": 2, "fillOpacity": 10, "showPoints": "never", "axisSoftMax": 1.25, "stacking": {"mode": "none", "group": "A"}, "thresholdsStyle": {"mode": "line"}},
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "red", "value": 1}
+                ]
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {"id": "byRegexp", "options": ".*liveness probe failed.*"},
+                "properties": [
+                  {"id": "custom.drawStyle", "value": "points"},
+                  {"id": "custom.pointSize", "value": 9},
+                  {"id": "custom.showPoints", "value": "always"},
+                  {"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}},
+                  {"id": "mappings", "value": [{"type": "value", "options": {"1": {"text": "실패", "index": 0}}}]}
+                ]
+              },
+              {
+                "matcher": {"id": "byRegexp", "options": ".*judge-server restarted.*"},
+                "properties": [
+                  {"id": "custom.drawStyle", "value": "points"},
+                  {"id": "custom.pointSize", "value": 7},
+                  {"id": "custom.showPoints", "value": "always"},
+                  {"id": "color", "value": {"mode": "fixed", "fixedColor": "purple"}},
+                  {"id": "mappings", "value": [{"type": "value", "options": {"1.15": {"text": "재시작", "index": 0}}}]}
+                ]
+              }
+            ]
+          },
+          "targets": [
+            {"expr": "sum by (namespace) (rate(django_http_requests_latency_seconds_by_view_method_sum{namespace=\"code-place-$environment\", view=~\".*judge_server_heartbeat.*\"}[$__rate_interval])) / sum by (namespace) (rate(django_http_requests_latency_seconds_by_view_method_count{namespace=\"code-place-$environment\", view=~\".*judge_server_heartbeat.*\"}[$__rate_interval]))", "legendFormat": "{{namespace}} heartbeat response avg"},
+            {"expr": "histogram_quantile(0.99, sum by (namespace, le) (rate(django_http_requests_latency_seconds_by_view_method_bucket{namespace=\"code-place-$environment\", view=~\".*judge_server_heartbeat.*\"}[$__rate_interval])))", "legendFormat": "{{namespace}} heartbeat response p99"},
+            {"expr": "sum by (namespace) (rate(prober_probe_duration_seconds_sum{namespace=\"code-place-$environment\", container=\"judge-server\", probe_type=\"Liveness\"}[$__rate_interval])) / sum by (namespace) (rate(prober_probe_duration_seconds_count{namespace=\"code-place-$environment\", container=\"judge-server\", probe_type=\"Liveness\"}[$__rate_interval]))", "legendFormat": "{{namespace}} successful liveness probe avg"},
+            {"expr": "(sum by (namespace) (increase(prober_probe_total{namespace=\"code-place-$environment\", container=\"judge-server\", probe_type=\"Liveness\", result=\"failed\"}[$__rate_interval])) > 0) * 0 + 1", "legendFormat": "{{namespace}} liveness probe failed"},
+            {"expr": "(sum by (namespace) (increase(kube_pod_container_status_restarts_total{namespace=\"code-place-$environment\", container=\"judge-server\"}[$__rate_interval])) > 0) * 0 + 1.15", "legendFormat": "{{namespace}} judge-server restarted"}
           ]
         },
         {

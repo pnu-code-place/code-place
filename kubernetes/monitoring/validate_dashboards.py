@@ -387,7 +387,9 @@ def prometheus_rules(dashboards: Iterable[dict[str, Any]]) -> dict[str, Any]:
                     continue
                 rules.append({
                     "record": f"dashboard_contract:expression_{len(rules)}",
-                    "expr": expression.replace("$environment", "prod"),
+                    "expr": expression.replace("$environment", "prod").replace(
+                        "$__rate_interval", "5m"
+                    ),
                 })
     return {"groups": [{"name": "dashboard.contract", "rules": rules}]}
 
